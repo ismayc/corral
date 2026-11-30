@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.6.0 (November 29, 2026)
 
 - **Hear when Corral stops.** `scripts/install-health.sh` installs a
   LaunchAgent that runs `scripts/corral-health.js` every 5 minutes against
