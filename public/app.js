@@ -584,7 +584,7 @@ let drawn = { q: '', order: '' };
 const spaceDot = (s) => (windowOf(s) && stateOf(windowOf(s))[0]) || s.status;
 function paintDots() { for (const s of spaces) rows.get(s.id).querySelector('.dot').className = `dot ${spaceDot(s)}`; }
 
-function renderSpaces() { buildRows(); arrange(); }
+function renderSpaces() { buildRows(); arrange(); paintPaused(); }
 
 // Puts spaces with an open window first, latest change on top (those last cleared with /clear in their own
 // section after), then the rest alphabetical (herdr's own order). Moves the existing elements, so expanded file trees survive.
@@ -1195,6 +1195,60 @@ let inactiveOpen = load('corral.inactiveOpen', true);
 async function loadProjects() {
   try { ({ projects, newRepos = [], reposDir } = await api('/api/projects')); } catch { projects = []; newRepos = []; }
   renderInactive();
+  loadPaused();
+}
+
+// Pause notes: a ⏸ on each space whose project has a note from /pause (lib/pause.js). A click shows when it
+// was saved and its task, with Resume (a new Claude Code window that runs /restart) and the whole note.
+let paused = {};
+async function loadPaused() {
+  try { paused = (await api('/api/paused')).notes || {}; } catch { paused = {}; }
+  paintPaused();
+}
+function paintPaused() {
+  rows.forEach((wrap, id) => {
+    const d = wrap.querySelector('.space');
+    d.querySelector('.pmark')?.remove();
+    const n = paused[id];
+    if (!n) return;
+    const mark = Object.assign(document.createElement('span'), { className: 'pmark', textContent: '⏸', title: `Paused ${sentAt(n.at)}: ${n.task}\nClick for the note and Resume.` });
+    mark.onclick = (e) => { e.stopPropagation(); pausedMenu(spaces.find((x) => x.id === id), n, mark); };
+    d.insertBefore(mark, d.querySelector('.more'));
+  });
+}
+function pausedMenu(s, n, anchor) {
+  closeMenu();
+  const m = Object.assign(document.createElement('div'), { className: 'catmenu pausemenu' });
+  const add = (cls, text) => m.appendChild(Object.assign(document.createElement('div'), { className: cls, textContent: text }));
+  add('mhead', `Paused ${sentAt(n.at)} in ${s.label}`);
+  add('ptask', n.task);
+  const w = windowForSpace(s.id);
+  const go = m.appendChild(document.createElement('button'));
+  if (w) {
+    go.textContent = 'Go to its window';
+    go.onclick = () => { closeMenu(); bringForward(w.info); };
+    add('murl', 'This space has a window open. Type /clear, then /restart there.');
+  } else {
+    go.textContent = 'Resume with /restart';
+    go.title = 'Opens Claude Code in the space and runs /restart, which reads this note';
+    go.onclick = async () => {
+      closeMenu();
+      const r = await api('/api/sessions', { method: 'POST', body: { cwd: s.cwd, label: s.label, space: s.id, agent: 'claude', prompt: '/restart' } }).catch((e) => ({ error: e.message }));
+      if (!r.id) return toast(`Could not resume it: ${r.error}`);
+      attach(r);
+    };
+  }
+  const all = m.appendChild(Object.assign(document.createElement('button'), { textContent: 'Read the whole note' }));
+  all.onclick = () => { closeMenu(); openPanel('pausepanel', `Pause note: ${s.label}`, (body) => pauseNote(body, s)); };
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = `${Math.min(r.left, innerWidth - 340)}px`;
+  m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`;
+  openMenu = m;
+}
+async function pauseNote(body, s) {
+  const r = await api(`/api/paused/note?space=${encodeURIComponent(s.id)}`).catch((e) => ({ error: e.message }));
+  body.replaceChildren(Object.assign(document.createElement('pre'), { className: 'pnote', textContent: r.text ?? `Could not read it: ${r.error}` }));
 }
 
 // A row for a repo with no space. Add makes the space, which then arrives in the sidebar like any new

@@ -156,7 +156,14 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   on this Mac (scheduled `claude -p` runs too), and lists the projects that
   cost most this week. A reply that a resumed conversation copied counts once.
   With dollar amounts hidden, it shows tokens.
-- **Close a space** from the same menu: **Close space…** asks first, then
+- **Paused work.** A space whose project has a note from `/pause` (in
+  `~/.claude/pause-state/`) shows ⏸ beside its name; hover for when it was
+  saved and its task. A click opens a menu: **Resume with /restart** opens
+  Claude Code in the space and runs `/restart`, which reads the note (with a
+  window already open, **Go to its window** instead, then `/clear` and
+  `/restart` there), and **Read the whole note** shows it. `/restart` deletes
+  a note it has finished with, and the ⏸ goes with it.
+- **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
 - **A file tree for each space**, limited to that project's folder. Click a

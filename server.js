@@ -25,6 +25,7 @@ const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
 const transcriptsLib = require('./lib/transcripts');
+const pauseLib = require('./lib/pause');
 const { summarize } = require('./lib/summary');
 
 const HOST = '127.0.0.1';
@@ -1009,6 +1010,17 @@ async function resumeFound(id) {
   if (s) return resumeConversation(s.id, s.root, id);
   const w = createSession(e.cwd, path.basename(e.cwd), null, null, id, null);
   return { status: 201, ...publicSession(w) };
+}
+
+// Pause notes (lib/pause.js) for the herdr spaces: space id -> { at, task } for each space that has one.
+const PAUSE_DIR = () => path.join(CLAUDE_DIR, 'pause-state');
+async function pausedSpaces() {
+  const notes = {};
+  for (const s of (await herdrSnapshot()).spaces) {
+    const n = pauseLib.note(PAUSE_DIR(), s.root);
+    if (n) notes[s.id] = n;
+  }
+  return { notes };
 }
 
 // Resumes a past conversation in a new window for the space. A space has one window, so one that is open
@@ -2292,6 +2304,11 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = await resumeFound(body?.id);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/paused' && req.method === 'GET') return send(res, 200, await pausedSpaces());
+  if (url.pathname === '/api/paused/note' && req.method === 'GET') {
+    const n = pauseLib.read(PAUSE_DIR(), await askedRoot(url.searchParams));
+    return n ? send(res, 200, n) : send(res, 404, { error: 'this space has no pause note' });
+  }
   if (url.pathname === '/api/totals' && req.method === 'GET') {
     await convIndex.refresh();
     return send(res, 200, convIndex.totals());
@@ -2557,7 +2574,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, pausedSpaces, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

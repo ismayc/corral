@@ -5,6 +5,10 @@ in `package.json`.
 
 ## Unreleased
 
+- **Paused work in the sidebar.** A space with a `/pause` note shows ⏸; its
+  menu has the note's task and date, **Resume with /restart**, and the whole
+  note. New: `lib/pause.js`, `GET /api/paused`, and `GET /api/paused/note`.
+
 - **Search every conversation.** **Search** on the Mac page and **More** on
   the phone search your prompts and Claude's replies in every Claude Code
   conversation on this Mac, with snippets and **Resume**. New:
