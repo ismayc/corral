@@ -137,5 +137,63 @@ window.CorralTools = (() => {
     return r;
   }
 
-  return { search, totals, ago, tokens, money, dayName };
+  // ---- Clean up windows ----
+  // The windows not used for at least `days` days, oldest first, each with its context size, Park (types
+  // /clear, only while Claude is idle) and Close (asks once more first). opts.onChange runs after either.
+  const DAYS = [1, 3, 7, 14];
+  async function cleanup(box, opts = {}) {
+    const days = DAYS.includes(opts.days) ? opts.days : 3;
+    box.replaceChildren(el('p', 'tnote', 'Reading the windows…'));
+    let r;
+    try { r = await get('/api/cleanup'); } catch (e) { return box.replaceChildren(el('p', 'tnote', `Could not list the windows: ${e.message}`)); }
+    const pick = el('div', 'tbtns');
+    for (const d of DAYS) {
+      const b = button(`${d} day${d === 1 ? '' : 's'}`, () => cleanup(box, { ...opts, days: d }));
+      if (d === days) { b.disabled = true; b.title = 'Showing this now'; }
+      pick.append(b);
+    }
+    const old = r.windows.filter((w) => Date.now() - w.last >= days * 86400000);
+    const rest = r.windows.length - old.length;
+    const kids = [el('p', 'tnote', 'Not used for at least:'), pick];
+    kids.push(el('p', 'tnote', old.length
+      ? `${old.length} of ${r.windows.length} windows.${rest ? ` ${rest} used more recently ${rest === 1 ? 'is' : 'are'} not listed.` : ''}`
+      : `Every window was used in the last ${days} day${days === 1 ? '' : 's'}.`));
+    for (const w of old) kids.push(cleanRow(box, w, opts, days));
+    box.replaceChildren(...kids);
+    return r;
+  }
+
+  function cleanRow(box, w, opts, days) {
+    const row = el('div', 'tresult');
+    const h = Math.round((Date.now() - w.last) / 3600000);
+    const bits = [`not used for ${h < 48 ? `${h} h` : `${Math.round(h / 24)} days`}`];
+    if (w.claude) bits.push(w.used !== null ? `${tokens(w.used)} tokens of context` : 'Claude Code');
+    else bits.push('shell');
+    row.append(el('div', 'ttitle', w.label), el('div', 'tmeta', `${home(w.cwd)} · ${bits.join(' · ')}`));
+    const btns = el('div', 'tbtns');
+    const again = () => { opts.onChange?.(); cleanup(box, { ...opts, days }); };
+    if (w.claude) {
+      const park = button('Park (/clear)', async () => {
+        park.disabled = true;
+        try { await post(`/api/sessions/${encodeURIComponent(w.id)}/park`, {}); } catch (e) { park.disabled = false; return opts.toast?.(`Could not park it: ${e.message}`); }
+        opts.toast?.(`Typed /clear in ${w.label}.`);
+        again();
+      });
+      if (w.status !== 'idle') { park.disabled = true; park.title = 'Claude is not idle in this window.'; }
+      btns.append(park);
+    }
+    const close = button('Close…', async () => {
+      if (close.dataset.sure !== '1') { close.dataset.sure = '1'; close.textContent = 'Close it: sure?'; close.classList.add('danger'); return; }
+      close.disabled = true;
+      try { await get(`/api/sessions/${encodeURIComponent(w.id)}`, { method: 'DELETE' }); } catch (e) { close.disabled = false; return opts.toast?.(`Could not close it: ${e.message}`); }
+      opts.toast?.(`Closed ${w.label}.`);
+      again();
+    });
+    close.title = 'Ends the window and what runs in it. A Claude conversation stays on disk and can be found with Search.';
+    btns.append(close);
+    row.append(btns);
+    return row;
+  }
+
+  return { search, totals, cleanup, ago, tokens, money, dayName };
 })();

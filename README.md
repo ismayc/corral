@@ -156,6 +156,14 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   on this Mac (scheduled `claude -p` runs too), and lists the projects that
   cost most this week. A reply that a resumed conversation copied counts once.
   With dollar amounts hidden, it shows tokens.
+- **Clean up windows.** **Clean up** in the top bar (or **More** on the
+  phone, or the palette) lists the windows not used for at least 3 days
+  (or 1, 7, or 14), longest unused first, with each Claude window's context
+  in tokens. A Claude window counts as used when its conversation or its
+  Claude Code status last changed; a shell, when it last printed. **Park
+  (/clear)** types `/clear` into it, only while Claude is idle with nothing
+  typed. **Close…** asks once more, then ends the window; its conversation
+  stays on disk, where Search finds it.
 - **Paused work.** A space whose project has a note from `/pause` (in
   `~/.claude/pause-state/`) shows ⏸ beside its name; hover for when it was
   saved and its task. A click opens a menu: **Resume with /restart** opens

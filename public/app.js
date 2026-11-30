@@ -1599,6 +1599,7 @@ function commands(w) {
   add('Scheduled Claude jobs', 'page', openJobs);
   add('Search every conversation', 'page', openSearch);
   add('Usage totals by day', 'page', openTotals);
+  add('Clean up windows not used for days', 'page', openCleanup);
   return out;
 }
 // The words typed must each appear in the label; labels that start with what was typed come first.
@@ -1696,6 +1697,9 @@ const openSearch = () => openPanel('searchpanel', 'Search every conversation', (
   toast, onResumed: (x) => { close(); attach(x); },
 }));
 const openTotals = () => openPanel('totalspanel', 'Usage totals', (body) => window.CorralTools.totals(body, { cost: costOn }));
+// Clean up: windows not used for days. A closed window leaves the page when the next poll sees it gone.
+const openCleanup = () => openPanel('cleanpanel', 'Clean up windows', (body) => window.CorralTools.cleanup(body, { toast }));
+$('#cleanbtn').onclick = openCleanup;
 $('#searchbtn').onclick = openSearch;
 $('#totalsbtn').onclick = openTotals;
 $('#jobsbtn').onclick = openJobs;

@@ -5,6 +5,11 @@ in `package.json`.
 
 ## Unreleased
 
+- **Clean up windows.** **Clean up** on the Mac page and in the phone's
+  **More** menu lists windows not used for 1, 3, 7, or 14 days, with their
+  context size, **Park (/clear)**, and **Close…**. New: `GET /api/cleanup`
+  and `POST /api/sessions/<id>/park`.
+
 - **Paused work in the sidebar.** A space with a `/pause` note shows ⏸; its
   menu has the note's task and date, **Resume with /restart**, and the whole
   note. New: `lib/pause.js`, `GET /api/paused`, and `GET /api/paused/note`.

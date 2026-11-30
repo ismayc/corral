@@ -1012,6 +1012,33 @@ async function resumeFound(id) {
   return { status: 201, ...publicSession(w) };
 }
 
+// Windows by when each was last used, oldest first, for Clean up. A Claude window counts as used when its
+// transcript or its Claude Code status last changed (tmux activity is no use there: an idle Claude Code
+// redraws its screen, which keeps that time fresh); a shell, when tmux last saw output. With each, its
+// context in tokens, so a long conversation sitting unused is easy to spot.
+function windowAges() {
+  return overview({ screens: false }).filter((w) => !w.exited).map((w) => {
+    let last = w.activity || w.created || 0;
+    let used = null;
+    if (w.claude) {
+      const c = { sessionId: w.claude.sessionId };
+      let changed = 0;
+      try { changed = fs.statSync(transcriptFile(c)).mtimeMs; } catch {}
+      last = Math.max(changed, w.claude.since || 0, w.created || 0);
+      used = windowUsage(c)?.context?.used ?? null;
+    }
+    return { id: w.id, label: w.label, space: w.space, cwd: w.cwd, claude: Boolean(w.claude), status: w.claude?.status || null, last, used };
+  }).sort((a, b) => a.last - b.last);
+}
+// Parks a window as /clear does (Clean up's Park): types /clear into its Claude Code, only while Claude is
+// idle with nothing typed in its input box, so it never clears a conversation in the middle of work.
+function parkWindow(s) {
+  const c = windowClaude(s);
+  if (!c || c.status !== 'idle' || c.waitingFor) return { status: 409, error: 'Claude is not idle in that window' };
+  if (queueLib.inputDraft(screenLines(s.id, true)) !== '') return { status: 409, error: 'something is typed in its input box' };
+  return typePrompt(s, '/clear');
+}
+
 // Pause notes (lib/pause.js) for the herdr spaces: space id -> { at, task } for each space that has one.
 const PAUSE_DIR = () => path.join(CLAUDE_DIR, 'pause-state');
 async function pausedSpaces() {
@@ -2304,6 +2331,7 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = await resumeFound(body?.id);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/cleanup' && req.method === 'GET') return send(res, 200, { windows: windowAges() });
   if (url.pathname === '/api/paused' && req.method === 'GET') return send(res, 200, await pausedSpaces());
   if (url.pathname === '/api/paused/note' && req.method === 'GET') {
     const n = pauseLib.read(PAUSE_DIR(), await askedRoot(url.searchParams));
@@ -2324,7 +2352,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|prompts|commands|markdown|queue)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -2348,6 +2376,10 @@ const server = http.createServer(async (req, res) => {
       if (!s.tmux) return send(res, 409, { error: 'this window has no tmux session' });
       const body = await readJson(req);
       const { status, ...r } = sendCardKey(s, body?.key);
+      return send(res, status, r);
+    }
+    if (act[2] === 'park' && req.method === 'POST') {
+      const { status, ...r } = parkWindow(s);
       return send(res, status, r);
     }
     if (act[2] === 'rename' && req.method === 'POST') {
@@ -2574,7 +2606,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, pausedSpaces, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

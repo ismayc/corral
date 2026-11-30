@@ -1470,10 +1470,15 @@ function showTotals() {
   sheet('Usage totals', box);
   window.CorralTools.totals(box, { cost: costOn });
 }
+function showCleanup() {
+  const box = h('div', {});
+  sheet('Clean up windows', box);
+  window.CorralTools.cleanup(box, { toast, onChange: refresh });
+}
 $('#toolsbtn').onclick = () => {
   const item = (label, fn) => h('button', { onclick: fn }, label);
   sheet('More', h('div', { class: 'menu' }, item('Search every conversation', showSearch), item('Usage totals by day', showTotals),
-    item('Scheduled Claude jobs', showJobs)));
+    item('Clean up windows', showCleanup), item('Scheduled Claude jobs', showJobs)));
 };
 $('#bell').onclick = () => { $('#notify').hidden = false; $('#notifybody').replaceChildren(h('p', {}, 'Checking…')); renderNotify(); };
 $('#notifyx').onclick = () => { $('#notify').hidden = true; };

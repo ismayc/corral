@@ -190,7 +190,7 @@ test('a day with nothing at all draws an empty chart without dividing by zero', 
 test('the phone\'s More menu opens Search and Usage totals in sheets, and a resumed conversation opens', async () => {
   const p = await m.phone([], { routes: { 'GET /api/search': RESULTS, 'GET /api/totals': TOTALS, 'POST /api/search/resume': { id: 'w9', label: 'alpha' } } });
   p.$('#toolsbtn').click();
-  assert.deepEqual([...p.$$('#genbody .menu button')].map((b) => b.textContent), ['Search every conversation', 'Usage totals by day', 'Scheduled Claude jobs']);
+  assert.deepEqual([...p.$$('#genbody .menu button')].map((b) => b.textContent), ['Search every conversation', 'Usage totals by day', 'Clean up windows', 'Scheduled Claude jobs']);
   p.button('Usage totals by day').click();
   await m.settle();
   assert.equal(p.sheetTitle(), 'Usage totals');
@@ -206,4 +206,97 @@ test('the phone\'s More menu opens Search and Usage totals in sheets, and a resu
   p.$('#gen .tresult .tbtns button').click();
   await m.settle();
   assert.equal(p.$('#gen').hidden, true);
+});
+
+const HOUR = 3600000;
+const WINDOWS = { windows: [
+  { id: 'w1', label: 'old talk', space: 'sp1', cwd: '/Users/me/repos/alpha', claude: true, status: 'idle', last: NOW - 10 * 24 * HOUR, used: 172000 },
+  { id: 'w2', label: 'busy talk', space: null, cwd: '/x', claude: true, status: 'busy', last: NOW - 5 * 24 * HOUR, used: null },
+  { id: 'w3', label: 'old shell', space: null, cwd: '/x', claude: false, status: null, last: NOW - 30 * HOUR, used: null },
+  { id: 'w4', label: 'new', space: null, cwd: '/x', claude: true, status: 'idle', last: NOW - HOUR, used: 5000 },
+] };
+const cleanRows = (root) => [...root.querySelectorAll('.tresult')].map((r) => [r.querySelector('.ttitle').textContent, r.querySelector('.tmeta').textContent,
+  [...r.querySelectorAll('.tbtns button')].map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(', ')]);
+
+test('Clean up lists windows not used for 3 days, oldest first, and other spans on request', async () => {
+  const p = await app.start({ routes: { 'GET /api/cleanup': WINDOWS } });
+  p.$('#cleanbtn').click();
+  await app.flush();
+  const box = p.$('#cleanpanel .jbody');
+  assert.equal(p.$('#cleanpanel .jhead b').textContent, 'Clean up windows');
+  assert.deepEqual(cleanRows(box), [
+    ['old talk', '~/repos/alpha · not used for 10 days · 172k tokens of context', 'Park (/clear), Close…'],
+    ['busy talk', '/x · not used for 5 days · Claude Code', 'Park (/clear) (off), Close…'],
+  ]);
+  assert.equal(box.querySelectorAll('.tnote')[1].textContent, '2 of 4 windows. 2 used more recently are not listed.');
+  const pick = (t) => [...box.querySelectorAll('.tbtns button')].find((b) => b.textContent === t);
+  assert.equal(pick('3 days').disabled, true);
+  pick('1 day').click();
+  await app.flush();
+  assert.deepEqual(cleanRows(box).map((r) => r[0]), ['old talk', 'busy talk', 'old shell']);
+  assert.equal(cleanRows(box)[2][1], '/x · not used for 30 h · shell');
+  assert.equal(box.querySelectorAll('.tnote')[1].textContent, '3 of 4 windows. 1 used more recently is not listed.');
+  pick('14 days').click();
+  await app.flush();
+  assert.equal(box.querySelectorAll('.tnote')[1].textContent, 'Every window was used in the last 14 days.');
+  p.api.routes['GET /api/cleanup'] = { windows: [WINDOWS.windows[3]] };
+  pick('1 day').click();
+  await app.flush();
+  assert.equal(box.querySelectorAll('.tnote')[1].textContent, 'Every window was used in the last 1 day.');
+  p.api.routes['GET /api/cleanup'] = { windows: [WINDOWS.windows[0]] };
+  pick('7 days').click();
+  await app.flush();
+  assert.equal(box.querySelectorAll('.tnote')[1].textContent, '1 of 1 windows.');
+  p.api.routes['GET /api/cleanup'] = new Error('offline');
+  pick('3 days').click();
+  await app.flush();
+  assert.match(box.textContent, /^Could not list the windows: /);
+});
+
+test('Park types /clear and lists again; the second button press ends a window; failures say why', async () => {
+  const p = await app.start({ routes: { 'GET /api/cleanup': WINDOWS, 'POST /api/sessions/w1/park': { typed: true }, 'DELETE /api/sessions/w1': { ok: true } } });
+  app.fire(p.doc.body, 'keydown', { key: 'k', metaKey: true, bubbles: true });
+  p.$('#palette input').value = 'clean up';
+  app.fire(p.$('#palette input'), 'input');
+  app.fire(p.$('#palette input'), 'keydown', { key: 'Enter' });
+  await app.flush();
+  const box = p.$('#cleanpanel .jbody');
+  const btn = (t) => [...box.querySelectorAll('.tresult')[0].querySelectorAll('button')].find((b) => b.textContent === t);
+  btn('Park (/clear)').click();
+  await app.flush();
+  assert.equal(p.api.called('POST', '/api/sessions/w1/park').length, 1);
+  assert.equal(p.toast(), 'Typed /clear in old talk.');
+  assert.equal(p.api.called('GET', '/api/cleanup').length, 2);
+  btn('Close…').click();
+  assert.equal(p.api.called('DELETE', '/api/sessions/w1').length, 0);
+  assert.equal(btn('Close it: sure?').className, 'danger');
+  btn('Close it: sure?').click();
+  await app.flush();
+  assert.equal(p.api.called('DELETE', '/api/sessions/w1').length, 1);
+  assert.equal(p.toast(), 'Closed old talk.');
+  p.api.routes['POST /api/sessions/w1/park'] = p.api.reply(409, { error: 'Claude is not idle in that window' });
+  p.api.routes['DELETE /api/sessions/w1'] = p.api.reply(404, { error: 'no such session' });
+  btn('Park (/clear)').click();
+  await app.flush();
+  assert.equal(p.toast(), 'Could not park it: Claude is not idle in that window');
+  assert.equal(btn('Park (/clear)').disabled, false);
+  btn('Close…').click();
+  btn('Close it: sure?').click();
+  await app.flush();
+  assert.equal(p.toast(), 'Could not close it: no such session');
+  assert.equal(btn('Close it: sure?').disabled, false);
+});
+
+test('the phone\'s Clean up asks for the window list again after a change', async () => {
+  const p = await m.phone([], { routes: { 'GET /api/cleanup': WINDOWS, 'DELETE /api/sessions/w1': { ok: true } } });
+  p.$('#toolsbtn').click();
+  p.button('Clean up windows').click();
+  await m.settle();
+  assert.equal(p.sheetTitle(), 'Clean up windows');
+  const before = p.api.called('GET', '/api/overview').length;
+  const btn = p.$$('#gen .tresult button').find((b) => b.textContent === 'Close…');
+  btn.click();
+  btn.click();
+  await m.settle();
+  assert.ok(p.api.called('GET', '/api/overview').length > before);
 });
