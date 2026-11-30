@@ -641,7 +641,7 @@ function overview({ screens = true } = {}) {
     const rest = screens && claude ? restState(claude) : null;
     const asking = Boolean(screen) && claude.waitingFor === 'input needed';
     const question = asking ? withQuestionKey(questionPrompt(s.id, screen, screenLines(s.id, true)), claude) : null;
-    if (screens && s.tmux && !s.exited) fitQuestion(s, asking);
+    if (screens && s.tmux && !s.exited) fitQuestion(s, asking, screen, Boolean(question));
     return {
       ...publicSession(s),
       activity: p ? p.activity : null,
@@ -652,7 +652,7 @@ function overview({ screens = true } = {}) {
         // The push watcher needs the conversation id; the pages do not get it.
         ...(screens ? {} : { sessionId: claude.sessionId }) } : null,
       askKey: claude?.waitingFor === 'permission prompt' ? promptKey(claude) : null,
-      prompt: screen && claude.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, screen), claude) : null,
+      prompt: screen && claude.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, screen, claude), claude) : null,
       question,
       muted: Boolean(push.muted[s.id]),
       queued: queue.count(s.id),
@@ -1078,25 +1078,37 @@ function windowHistory(id) {
 // Its answer 3 opens a box for the changes. Once in a test (Claude Code 2.1.302) Enter there approved the
 // plan instead, so answer 3 is left out: Esc closes the dialog and leaves Claude in plan mode, and the
 // changes go in as a message.
+// In a narrow window the footer wraps, and in a short one its file is below the screen: on November 30, 2026
+// a 35x17 attendance-study window showed "ctrl+g to edit in VS Code ·" as its last line. The file's name
+// ends in "-of-<session id>.md" (Claude Code 2.1.332), so with `claude` it is found from the session.
 const rejoin = (a, b) => (/\S{30,}$/.test(a) ? a + b : `${a} ${b}`);
-function permissionPrompt(id, screen) {
+function permissionPrompt(id, screen, claude) {
   const lines = screen || screenLines(id);
   if (!lines) return null;
   const end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in )/.test(l));
   if (end < 0) return null;
   // Only a plan's footer names a file to edit. Corral reads it only from ~/.claude/plans.
-  const planFile = lines[end].match(/^\s*ctrl\+g to edit in .*· (\S+)$/)?.[1];
+  const isPlan = /^\s*ctrl\+g to edit in /.test(lines[end]);
+  // The footer's wrapped lines run to a blank line or a rule (a named session's, under it).
+  let k = end + 1;
+  while (k < lines.length && k < end + 4 && lines[k].trim() && !/^\s*─{3,}/.test(lines[k])) k++;
+  const named = isPlan ? lines.slice(end, k).map((l) => l.trim()).join('').match(/·\s*(\S+)$/)?.[1] : null;
+  const planFile = named ? named.match(/^~\/\.claude\/plans\/([\w.-]+\.md)$/)?.[1] : isPlan ? sessionPlan(claude) : '';
   // The answers are the last run numbered 1, 2, 3... above the footer. A line between two answers
   // continues the one above it, whether Claude Code indented the wrap or the terminal broke the line.
   const opt = (l) => l.match(/^\s*(?:❯\s*)?(\d)\.\s+(.*)$/);
   let first = -1;
   for (let j = end - 1; j >= 0 && end - j < 40; j--) if (opt(lines[j])?.[1] === '1') { first = j; break; }
   if (first < 0) return null;
+  // The hint under a plan's answer 3 ("shift+tab to approve with this feedback") wraps in a narrow window;
+  // its lines up to the next answer are no part of the label.
   const options = [];
+  let hint = false;
   for (let j = first; j < end; j++) {
     const m = opt(lines[j]);
-    if (m && Number(m[1]) === options.length + 1) options.push({ n: m[1], label: m[2].trim() });
-    else if (lines[j].trim() && !/^shift\+tab to approve/.test(lines[j].trim())) {
+    if (m && Number(m[1]) === options.length + 1) { options.push({ n: m[1], label: m[2].trim() }); hint = false; }
+    else if (/^shift\+tab to approve/.test(lines[j].trim())) hint = true;
+    else if (lines[j].trim() && !hint) {
       options[options.length - 1].label = rejoin(options[options.length - 1].label, lines[j].trim());
     }
   }
@@ -1110,10 +1122,10 @@ function permissionPrompt(id, screen) {
     .slice(-30);
   // A plan prompt is indented further than other prompts.
   const indent = Math.min(...text.map((l) => l.match(/^ */)[0].length));
-  const answers = options.filter((o) => !(planFile && /^Tell Claude what to change/.test(o.label)));
+  const answers = options.filter((o) => !(isPlan && /^Tell Claude what to change/.test(o.label)));
   return {
     text: text.map((l) => l.slice(indent)).join('\n'), options: answers.map((o) => ({ n: o.n, label: o.label.slice(0, 160) })),
-    ...(planFile ? { plan: readPlan(planFile.match(/^~\/\.claude\/plans\/([\w.-]+\.md)$/)?.[1]) } : {}),
+    ...(isPlan ? { plan: readPlan(planFile) } : {}),
   };
 }
 
@@ -1122,6 +1134,12 @@ function permissionPrompt(id, screen) {
 function readPlan(name) {
   if (!name) return '';
   try { return fs.readFileSync(path.join(CLAUDE_DIR, 'plans', name), 'utf8').slice(0, 40000); } catch { return ''; }
+}
+
+// The plan file of a Claude Code session, "<three words>-of-<session id>.md", or '' when there is none.
+function sessionPlan(claude) {
+  if (!claude?.sessionId) return '';
+  try { return fs.readdirSync(path.join(CLAUDE_DIR, 'plans')).find((f) => f.endsWith(`-of-${claude.sessionId}.md`)) || ''; } catch { return ''; }
 }
 
 // Names one permission prompt, so an answer meant for it is refused once another prompt has taken its
@@ -1141,7 +1159,7 @@ function windowClaude(s) {
 function answerPrompt(s, choice, key) {
   const c = windowClaude(s);
   if (c?.waitingFor !== 'permission prompt') return { status: 409, error: 'no permission prompt is open in this window' };
-  const p = permissionPrompt(s.id);
+  const p = permissionPrompt(s.id, null, c);
   if (!p) return { status: 409, error: 'could not read the prompt on the screen' };
   if (key !== promptKey(c)) return { status: 409, error: 'Claude is asking something else now. Look again before answering.' };
   if (choice === 'deny') tmux('send-keys', '-t', SESSION_PREFIX + s.id, 'Escape');
@@ -1252,10 +1270,28 @@ const ROOMY = { cols: 80, rows: 24 };
 // change: the Mac page can connect after the question opened (it did after a server restart on November 1,
 // 2026, and the window stayed at 100x30 for a 63x27 view). s.grown is the held size, or 'phone' for the
 // QUESTION_SIZE hold, which a later Mac view replaces but nothing else changes.
-function fitQuestion(s, asking) {
+// A Mac view too short for the dialog cuts its answers for the phone's Chat too, which reads the same
+// screen: on November 30, 2026 attendance-study was held at its Mac view's 35x17, answer 1 was off the top
+// ("↑ 20 more lines"), and Chat showed no answers at all. So when the question cannot be read on two polls
+// in a row, and the screen says it is cut or the window is shorter than ROOMY, the window is held taller
+// (s.cut rows): QUESTION_SIZE, or the rows it has plus the hidden ones when it is cut again at that size.
+// The Mac view then shows the part around the cursor, which it could not fit whole anyway. s.cut only grows
+// once the window has its rows, so a screen Claude Code has not redrawn yet does not grow it twice.
+const MAX_QUESTION_ROWS = 120;
+const moreLines = (screen) => Math.max(0, ...screen.map((l) => Number(l.trim().match(/^[↑↓] (\d+) more lines?$/)?.[1] || 0)));
+const windowSize = (target) => tmux('display-message', '-p', '-t', target, '#{window_width} #{window_height}').trim().split(' ').map(Number);
+function fitQuestion(s, asking, screen, readable) {
   const target = SESSION_PREFIX + s.id;
   if (asking) {
     try {
+      s.unread = readable ? 0 : (s.unread || 0) + 1;
+      if (s.unread >= 2) {
+        const rows = windowSize(target)[1];
+        const more = moreLines(screen);
+        if ((more || rows < ROOMY.rows) && rows >= (s.cut || 0)) {
+          s.cut = Math.min(MAX_QUESTION_ROWS, Math.max(s.cut || 0, QUESTION_SIZE.rows, more ? rows + more + 2 : 0));
+        }
+      }
       let roomy = null;
       try {
         for (const line of tmux('list-clients', '-t', target, '-F', '#{client_pid} #{client_width} #{client_height}').split('\n')) {
@@ -1264,19 +1300,24 @@ function fitQuestion(s, asking) {
           if ((mac || (cw >= ROOMY.cols && ch >= ROOMY.rows)) && (!roomy || cw * ch > roomy[0] * roomy[1])) roomy = [cw, ch];
         }
       } catch {}
-      if (roomy) {
-        const held = `${roomy[0]}x${roomy[1]}`;
-        if (s.grown === held) return;
-        s.grown = held;
-        return tmux('resize-window', '-t', target, '-x', String(roomy[0]), '-y', String(roomy[1]));
+      let size = roomy;
+      let now = null;
+      if (!roomy) {
+        if (s.grown && !s.cut) return;
+        now = windowSize(target);
+        size = [Math.max(now[0], QUESTION_SIZE.cols), Math.max(now[1], QUESTION_SIZE.rows)];
       }
-      if (s.grown) return;
-      s.grown = 'phone';
-      const [w, h] = tmux('display-message', '-p', '-t', target, '#{window_width} #{window_height}').trim().split(' ').map(Number);
-      if (w >= QUESTION_SIZE.cols && h >= QUESTION_SIZE.rows) return;
-      tmux('resize-window', '-t', target, '-x', String(Math.max(w, QUESTION_SIZE.cols)), '-y', String(Math.max(h, QUESTION_SIZE.rows)));
+      if (s.cut) size = [Math.max(size[0], QUESTION_SIZE.cols), Math.max(size[1], s.cut)];
+      const held = roomy || s.cut ? `${size[0]}x${size[1]}` : 'phone';
+      if (s.grown === held) return;
+      s.grown = held;
+      if (now && now[0] === size[0] && now[1] === size[1]) return;
+      tmux('resize-window', '-t', target, '-x', String(size[0]), '-y', String(size[1]));
     } catch {}
-  } else if (!asking && s.grown) {
+  } else {
+    s.unread = 0;
+    s.cut = 0;
+    if (!s.grown) return;
     s.grown = false;
     try { tmux('set-option', '-w', '-u', '-t', target, 'window-size'); } catch {}
   }
@@ -2326,7 +2367,7 @@ const server = http.createServer(async (req, res) => {
     if (act[2] === 'prompt' && req.method === 'GET') {
       const c = windowClaude(s);
       return send(res, 200, {
-        prompt: c?.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id), c) : null,
+        prompt: c?.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, null, c), c) : null,
         question: c?.waitingFor === 'input needed' ? withQuestionKey(questionPrompt(s.id, null, screenLines(s.id, true)), c) : null,
       });
     }

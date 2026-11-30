@@ -10,6 +10,15 @@ in `package.json`.
   the top of the screen, and every phone sheet fits the part of the screen
   the keyboard leaves. Before, iOS kept the sheet's bottom under the
   keyboard, so the box went under it.
+- **Questions a small Mac view cut off reach phone Chat.** A window held
+  at its Mac view's size lost answer 1 off the top of the screen, and
+  Chat showed no answers (attendance-study at 35x17). When the question
+  cannot be read on two polls in a row, and the screen says it is cut or
+  the window is short, the window is held taller until it is answered.
+  Chat now says when Claude waits on something the Mac cannot read.
+- **Plan prompts in narrow windows.** The plan's file is found from the
+  session when the footer is cut off, so Chat shows the plan, and the
+  wrapped hint under answer 3 no longer joins its label.
 
 ## 0.6.0 (November 29, 2026)
 

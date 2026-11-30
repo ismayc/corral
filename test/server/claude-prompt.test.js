@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { setup, promptScreen, RULE } = require('../helpers/claude');
+const { listen } = require('../helpers/server');
 
 const lines = (text) => text.split('\n');
 
@@ -208,6 +209,55 @@ test('a plan prompt whose file is missing or outside ~/.claude/plans has an empt
   assert.equal(away.plan, '');
   assert.equal(away.options.length, 2);
   assert.equal(srv.readPlan(undefined), '');
+});
+
+// attendance-study on November 30, 2026 (Claude Code 2.1.332), in a 35x17 window: the footer's file was below
+// the screen, and the hint under answer 3 wrapped, so answer 3 read "Tell Claude what to change with this
+// feedback", stayed in the answers, and Chat had no plan to show.
+const narrowPlan = () => require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', 'plan-narrow.txt'), 'utf8').trimEnd().split('\n');
+const SID = '6b94c8f9-ef52-401b-9055-e166543a3d1a';
+
+test('a plan prompt cut at its footer finds the plan by the session id, and leaves out answer 3 and its wrapped hint', () => {
+  const c = setup();
+  const plans = require('path').join(c.home, '.claude', 'plans');
+  require('fs').mkdirSync(plans, { recursive: true });
+  require('fs').writeFileSync(require('path').join(plans, `majestic-seeking-duckling-of-${SID}.md`), '# Plan: three parts\n');
+  require('fs').writeFileSync(require('path').join(plans, 'other-plan-of-ffffffff.md'), '# Not this one\n');
+  const p = c.srv.permissionPrompt('x', narrowPlan(), { sessionId: SID });
+  assert.equal(p.text, 'Claude has written up a plan\nand is ready to execute.\nWould you like to proceed?');
+  assert.deepEqual(p.options, [{ n: '1', label: 'Yes, and use auto mode' }, { n: '2', label: 'Yes, manually approve edits' }]);
+  assert.equal(p.plan, '# Plan: three parts\n');
+  // Without the session, or with no plan for it, or no plans folder at all, the plan is empty.
+  assert.equal(c.srv.permissionPrompt('x', narrowPlan()).plan, '');
+  assert.equal(c.srv.permissionPrompt('x', narrowPlan(), { sessionId: 'nope' }).plan, '');
+  assert.equal(setup().srv.permissionPrompt('x', narrowPlan(), { sessionId: SID }).plan, '');
+});
+
+test('a plan footer that wraps keeps its file, and a named rule under it is no part of the file', () => {
+  const c = setup();
+  const plans = require('path').join(c.home, '.claude', 'plans');
+  require('fs').mkdirSync(plans, { recursive: true });
+  require('fs').writeFileSync(require('path').join(plans, 'a-very-long-plan-name-of-the-session.md'), '# Wrapped\n');
+  const wrapped = narrowPlan().concat(['~/.claude/plans/a-very-long-plan-n', 'ame-of-the-session.md']);
+  assert.equal(c.srv.permissionPrompt('x', wrapped, { sessionId: SID }).plan, '# Wrapped\n');
+  const ruled = planScreen('~/.claude/plans/steady-hamming.md').concat([`──── attendance-study ${'─'.repeat(40)}`]);
+  require('fs').writeFileSync(require('path').join(plans, 'steady-hamming.md'), '# Steady\n');
+  assert.equal(c.srv.permissionPrompt('x', ruled).plan, '# Steady\n');
+});
+
+test('GET /prompt reads a plan prompt with the window session, so a cut footer still gives the plan', async () => {
+  const c = setup();
+  const s = c.open('planner');
+  const sessionId = c.claude(s, { status: 'waiting', waitingFor: 'permission prompt', statusUpdatedAt: 5, sessionId: SID });
+  c.screen(s, narrowPlan().join('\n'));
+  const plans = require('path').join(c.home, '.claude', 'plans');
+  require('fs').mkdirSync(plans, { recursive: true });
+  require('fs').writeFileSync(require('path').join(plans, `x-of-${sessionId}.md`), '# From the session\n');
+  assert.equal(c.srv.overview().find((r) => r.id === s.id).prompt.plan, '# From the session\n');
+  const h = await listen(c.srv);
+  try {
+    assert.equal((await h.request('GET', `/api/sessions/${s.id}/prompt`)).json.prompt.plan, '# From the session\n');
+  } finally { await h.close(); }
 });
 
 test('permissionPrompt without a plan footer has no plan field and keeps every answer', () => {

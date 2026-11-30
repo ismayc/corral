@@ -288,6 +288,111 @@ test('overview holds the window at the biggest roomy client, so the Mac page see
   assert.deepEqual([phones.c.tmux.sessions.get(phones.target).width, phones.c.tmux.sessions.get(phones.target).height], [100, 50]);
 });
 
+// attendance-study on November 30, 2026: the window was held at its Mac view's 35x17, answer 1 was off the
+// top ("↑ 20 more lines"), and Chat showed no answers. At 100x50 the whole dialog was read.
+test('questionPrompt reads the tabs dialog drawn at 100x50, and is null for its 35x17 screen', () => {
+  const { srv } = setup();
+  assert.equal(srv.questionPrompt('x', lines('mac-cut')), null);
+  const q = srv.questionPrompt('x', lines('tabs-grown'));
+  assert.equal(q.text, 'Part A: which fruit should go in the bowl first, so the colors and the taste build up from the bottom of the bowl?');
+  assert.deepEqual(q.options.map((o) => o.label), ['Apple (Recommended)', 'Banana', 'Both', 'Type something.', 'Chat about this']);
+  assert.equal(q.options[0].detail, 'A red fruit with a crisp bite. Easy to cut into slices, and it stays fresh for a long time in the bowl.');
+  assert.equal(q.options[3].free, true);
+});
+
+// A Mac view on the window, as the Mac page's own client (s.pty) at the given size.
+function macView(t, cols, rows) {
+  const w = t.c.tmux.sessions.get(t.target);
+  Object.assign(w, { width: cols, height: rows, clients: [[cols, rows, t.s.pty.pid]] });
+  t.s.clients.add({ readyState: 1, send() {} });
+  return w;
+}
+
+test('a question the Mac view cuts grows the window on the second poll, holds it, and gives it back after', () => {
+  const t = asking('mac-cut');
+  const w = macView(t, 35, 17);
+  const resizes = () => t.c.tmux.calls.filter((a) => a[0] === 'resize-window').length;
+  const row = () => t.c.srv.overview().find((r) => r.id === t.s.id);
+  // The first unreadable poll holds the Mac view's size: a screen Claude Code is still drawing does not grow it.
+  assert.equal(row().question, null);
+  assert.deepEqual([w.width, w.height, w.options['window-size']], [35, 17, 'manual']);
+  // The second grows it: QUESTION_SIZE is more than the 17 rows plus the 20 hidden ones.
+  row();
+  assert.deepEqual([w.width, w.height, t.s.cut], [100, 50, 50]);
+  // Claude Code redraws the whole dialog, and Chat reads it; the Mac view does not take the window back.
+  w.screen = fixture('tabs-grown');
+  assert.deepEqual(row().question.options.map((o) => o.n), ['1', '2', '3', '4', '5']);
+  row();
+  assert.deepEqual([w.width, w.height, resizes()], [100, 50, 2]);
+  // A bigger Mac view still moves the hold, which keeps the rows the question needs.
+  w.clients = [[90, 30, t.s.pty.pid]];
+  row();
+  assert.deepEqual([w.width, w.height], [100, 50]);
+  w.clients = [[160, 60, t.s.pty.pid]];
+  row();
+  assert.deepEqual([w.width, w.height], [160, 60]);
+  // The question closes: the window goes back to its clients, and the next question starts afresh.
+  t.c.claude(t.s, { status: 'idle', statusUpdatedAt: 78 });
+  row();
+  assert.deepEqual([w.options['window-size'], t.s.grown, t.s.cut, t.s.unread], [undefined, false, 0, 0]);
+});
+
+test('a dialog still cut at 100x50 grows by its hidden lines, once the window has them, up to 120 rows', () => {
+  const t = asking('mac-cut');
+  const w = t.c.tmux.sessions.get(t.target);
+  Object.assign(w, { width: 100, height: 50 });
+  w.screen = fixture('mac-cut').replace('20 more lines', '30 more lines');
+  t.c.srv.overview();
+  assert.equal(t.s.grown, 'phone');
+  t.c.srv.overview();
+  assert.deepEqual([w.width, w.height, t.s.cut], [100, 82, 82]);
+  // Still cut (this fake screen never redraws): it grows again from its new rows, and stops at 120.
+  t.c.srv.overview();
+  assert.deepEqual([w.height, t.s.cut], [114, 114]);
+  t.c.srv.overview();
+  assert.deepEqual([w.height, t.s.cut], [120, 120]);
+  t.c.srv.overview();
+  assert.equal(t.c.tmux.calls.filter((a) => a[0] === 'resize-window').length, 3);
+  // A window not yet at the rows asked for (the resize did not take) is not asked for more.
+  Object.assign(w, { height: 90 });
+  t.c.srv.overview();
+  assert.equal(t.s.cut, 120);
+});
+
+test('an unreadable screen grows nothing on one poll, or in a roomy Mac view with no more-lines marker', () => {
+  // One unreadable poll, then a readable one: the count starts again.
+  const once = asking('mac-cut');
+  const ow = macView(once, 35, 17);
+  once.c.srv.overview();
+  ow.screen = fixture('single');
+  once.c.srv.overview();
+  ow.screen = fixture('mac-cut');
+  once.c.srv.overview();
+  assert.deepEqual([ow.width, ow.height, once.s.unread, once.s.cut], [35, 17, 1, undefined]);
+  // A 120x40 Mac view with a screen Corral cannot read and no sign of a cut: the Mac view keeps the window,
+  // since growing it would hide the answers there (as the 96x29 view of 100x50 did on October 31, 2026).
+  const roomy = asking('mac-cut');
+  const rw = macView(roomy, 120, 40);
+  rw.screen = 'Pick\n  2. B\nEnter to select · Esc to cancel';
+  roomy.c.srv.overview();
+  roomy.c.srv.overview();
+  roomy.c.srv.overview();
+  assert.deepEqual([rw.width, rw.height, roomy.s.cut], [120, 40, undefined]);
+  // A short window with no marker (as tv-game-starter's 160x9, one answer shown) grows to QUESTION_SIZE rows.
+  const short = asking('mac-cut');
+  const sw = macView(short, 160, 9);
+  sw.screen = 'Pick\n❯ 2. B\nEnter to select · Esc to cancel';
+  short.c.srv.overview();
+  short.c.srv.overview();
+  assert.deepEqual([sw.width, sw.height, short.s.cut], [160, 50, 50]);
+  // tmux failing while it reads the size changes nothing and throws nothing.
+  const fails = asking('mac-cut');
+  fails.c.srv.overview();
+  fails.c.tmux.fail.add('display-message');
+  fails.c.tmux.fail.add('list-clients');
+  assert.doesNotThrow(() => fails.c.srv.overview());
+});
+
 test('GET /prompt returns the open question, and POST /answer with question: true answers it', async () => {
   const { c, s, key } = asking();
   const h = await listen(c.srv);

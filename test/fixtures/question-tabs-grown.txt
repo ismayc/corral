@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☐ Fruit  ☐ History  ☐ Bowl  ✔ Submit  →
+│ Part A: which fruit should go in the bowl first, so the colors and the taste build up from the
+│ bottom of the bowl?
+❯ 1. Apple (Recommended)
+     A red fruit with a crisp bite. Easy to cut into slices, and it stays fresh for a long time in
+     the bowl.
+  2. Banana
+     A long yellow fruit that is easy to peel and carry. It goes well with oats.
+  3. Both
+     Apple first, banana as a second choice in the same bowl.
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

@@ -157,3 +157,25 @@ test('the bar under a window shows the question in Chat, and only the answers in
   await settle();
   assert.equal(p.$('#askbar').hidden, true);
 });
+
+// attendance-study on November 30, 2026: Claude waited on a question whose answers the Mac could not read
+// (a 35x17 window cut them off), and Chat showed nothing at all.
+test('Chat says so when Claude waits on a question or prompt that the Mac cannot read, and clears it after', async () => {
+  const p = await phone([asking(null)]);
+  await p.openWin('a');
+  const refresh = async (w) => {
+    p.api.routes['GET /api/overview'] = overview(w);
+    p.window.document.dispatchEvent(new p.window.Event('visibilitychange'));
+    await settle();
+  };
+  assert.equal(p.$('#askbar').hidden, false);
+  assert.match(p.text('#askbar .head'), /^Claude has a question, but its answers are not on the screen yet\. Corral makes the window taller/);
+  assert.equal(p.$('#askbar button'), null);
+  // Once the Mac reads it, the answers take the bar.
+  await refresh(asking(SINGLE));
+  assert.equal(p.text('#askbar .head'), 'Claude has a question. Answer:');
+  await refresh(win('a', { claude: claude('waiting', { waitingFor: 'permission prompt' }), prompt: null }));
+  assert.equal(p.text('#askbar .head'), 'Claude is asking for permission, but Corral cannot read the answers on the screen. Answer in the terminal.');
+  await refresh(win('a', { claude: claude('busy') }));
+  assert.equal(p.$('#askbar').hidden, true);
+});

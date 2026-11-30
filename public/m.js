@@ -199,14 +199,21 @@ function renderAskbar(w) {
   askWindow = w;
   const bar = $('#askbar');
   const chat = Boolean(current?.chat);
-  const trust = !w?.prompt && !w?.question && current?.trust;
-  const key = w?.prompt || w?.question ? JSON.stringify([w.prompt || w.question, chat]) : trust ? 'trust' : '';
+  // Claude waits on a prompt or question whose answers the Mac could not read on the screen (on November 30,
+  // 2026 Chat showed nothing at all for one). Say so, and that the window grows to read a question.
+  const unread = !w?.prompt && !w?.question && ['permission prompt', 'input needed'].includes(w?.claude?.waitingFor) ? w.claude.waitingFor : '';
+  const trust = !w?.prompt && !w?.question && !unread && current?.trust;
+  const key = w?.prompt || w?.question ? JSON.stringify([w.prompt || w.question, chat]) : unread ? `unread:${unread}` : trust ? 'trust' : '';
   if (key === askShown) return;
   askShown = key;
   bar.hidden = !key;
   if (w?.prompt) bar.replaceChildren(h('div', { class: 'head' }, 'Claude is asking for permission. Answer:'), askBlock(w, chat));
   else if (w?.question) bar.replaceChildren(h('div', { class: 'head' }, w.question.review ? 'Check your answers, then submit:' : 'Claude has a question. Answer:'), questionBlock(w, { text: chat }));
-  else if (trust) {
+  else if (unread) {
+    bar.replaceChildren(h('div', { class: 'head' }, unread === 'input needed'
+      ? 'Claude has a question, but its answers are not on the screen yet. Corral makes the window taller to read them. If this stays, answer in the terminal.'
+      : 'Claude is asking for permission, but Corral cannot read the answers on the screen. Answer in the terminal.'));
+  } else if (trust) {
     bar.replaceChildren(h('div', { class: 'head' }, 'Claude Code asks whether to trust this folder.'),
       h('div', { class: 'ask' }, h('div', { class: 'answers' },
         h('button', { class: 'primary', onclick: (e) => answerTrust(e.currentTarget) }, 'Yes, I trust this folder'))));
