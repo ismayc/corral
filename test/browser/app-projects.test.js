@@ -230,3 +230,32 @@ test('other repos that fail to load show nothing', async () => {
   assert.deepEqual(otherRows(p), []);
   assert.equal(p.$('#inactive .note').textContent, 'No match.');
 });
+
+test('a project closed until a date says when it comes back, has no x, and Open now brings it back', async () => {
+  const at = new Date(2026, 11, 2, 8, 0).getTime();
+  const p = await start({ routes: { 'GET /api/projects': { projects: [proj('held', { until: { id: 'u1', at } }), proj('plain')] }, 'POST /api/until/open': { ok: true, id: 'w1' } } });
+  assert.deepEqual(rows(p), ['held | Back Dec 2, 08:00', 'plain | 5 min ago']);
+  const [held, plain] = p.$$('#inactive .proj');
+  assert.equal(held.className, 'proj until');
+  assert.deepEqual(held.querySelectorAll('button').length, 1);
+  assert.equal(plain.querySelectorAll('button')[1].textContent, '×');
+  const open = held.querySelector('button');
+  assert.equal(open.textContent, 'Open now');
+  p.api.routes['GET /api/projects'] = { projects: [proj('plain')] };
+  const before = p.api.called('GET', '/api/herdr').length;
+  open.click();
+  assert.equal(open.textContent, '...');
+  await flush();
+  assert.deepEqual(p.api.called('POST', '/api/until/open')[0].body, { id: 'u1' });
+  assert.equal(p.api.called('GET', '/api/herdr').length, before + 1);
+  assert.deepEqual(rows(p), ['plain | 5 min ago']);
+});
+
+test('a failed Open now says Failed and gives the reason on hover', async () => {
+  const p = await start({ routes: { 'GET /api/projects': { projects: [proj('held', { until: { id: 'u1', at: Date.now() + 86400000 } })] }, 'POST /api/until/open': { __reply: true, status: 409, body: { error: 'herdr could not create the space' } } } });
+  const open = p.$('#inactive .proj button');
+  open.click();
+  await flush();
+  assert.equal(open.textContent, 'Failed');
+  assert.equal(open.title, 'herdr could not create the space');
+});

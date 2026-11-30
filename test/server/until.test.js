@@ -108,6 +108,12 @@ test('a window in a space closes with its space, waits, then opens again in a ne
   assert.equal(c.srv.sessions.has(s.id), false);
   assert.ok(herdr.calls.some((a) => a[0] === 'workspace' && a[1] === 'close' && a[2] === 'sp1'));
   assert.deepEqual((await req('GET', '/api/until')).json.items.map((x) => x.label), ['Spaced']);
+  // The Mac page's Inactive projects shows when it comes back.
+  const item = c.srv.state.until.list()[0];
+  const listed = (await req('GET', '/api/projects')).json.projects.find((x) => x.root === spaced);
+  assert.deepEqual([listed.open, listed.until], [false, { id: item.id, at }]);
+  // Forgetting the project (the x in Inactive projects) does not stop it from coming back.
+  c.srv.ledger.delete(spaced);
   // Not yet: nothing opens.
   await c.srv.reopenDue(at - 1);
   assert.equal(c.srv.state.until.list().length, 1);

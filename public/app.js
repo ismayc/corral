@@ -1367,12 +1367,31 @@ function renderInactiveList(box, q, others) {
       if (res.error) { re.textContent = 'Failed'; re.title = res.error; nm.title = res.error; return; }
       loadSpaces();
     };
+    if (p.until) { box.append(untilRow(r, nm, when, re, p.until)); continue; }
     const fg = document.createElement('button'); fg.textContent = '×'; fg.title = 'Forget this project (removes it from the ledger only)';
     fg.onclick = async () => { await api('/api/projects/forget', { method: 'POST', body: { root: p.root } }); loadProjects(); };
     r.append(nm, when, re, fg);
     box.append(r);
   }
   if (!list.length && !others.length) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'No match.'; box.append(n); }
+}
+
+// A project closed until a date: the row says when it comes back, Open now brings it back at once (space
+// and conversation), and there is no Forget button, since forgetting it would hide what comes back.
+function untilRow(r, nm, when, re, u) {
+  r.classList.add('until');
+  const d = new Date(u.at);
+  when.textContent = `Back ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${d.toTimeString().slice(0, 5)}`;
+  re.textContent = 'Open now';
+  re.title = 'Open the space and its conversation now, not at the set time';
+  re.onclick = async () => {
+    re.disabled = true; re.textContent = '...';
+    const res = await api('/api/until/open', { method: 'POST', body: { id: u.id } });
+    if (res.error) { re.textContent = 'Failed'; re.title = res.error; return; }
+    loadSpaces(); loadProjects();
+  };
+  r.append(nm, when, re);
+  return r;
 }
 
 $('#filter').oninput = () => {

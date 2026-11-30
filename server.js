@@ -422,9 +422,13 @@ function updateLedger(spaces) {
   if (ledgerDirty) saveLedger();
 }
 
+// A project whose space was closed until a date carries that date (the soonest one), so the Mac page
+// shows when it comes back in place of a Forget button.
 function ledgerView() {
+  const back = new Map();
+  for (const i of until.list()) if (i.space && !back.has(i.root)) back.set(i.root, { id: i.id, at: i.at });
   return [...ledger.values()]
-    .map((e) => ({ ...e, open: openRoots.has(e.root), exists: fs.existsSync(e.root) }))
+    .map((e) => ({ ...e, open: openRoots.has(e.root), exists: fs.existsSync(e.root), ...(back.has(e.root) && { until: back.get(e.root) }) }))
     .sort((a, b) => b.lastSeen - a.lastSeen);
 }
 
@@ -1046,7 +1050,7 @@ async function closeUntil(body, now = Date.now()) {
 // Opens one again: its space first (unless one is open for the folder), then the conversation in it.
 async function reopenUntil(item) {
   if (item.space && !(await herdrSnapshot()).spaces.some((x) => x.root === item.root)) {
-    const r = await reopenProject(item.root);
+    const r = await reopenProject(item.root, { root: item.root, label: item.label });
     if (r.status !== 200) return r;
   }
   return resumeFound(item.sessionId);
@@ -1857,9 +1861,10 @@ async function closeSpace(id) {
 
 // Creates a herdr space for a ledger project, then re-sorts the spaces alphabetically with the
 // existing herdr-sort-spaces script (best effort; the new space is kept either way).
-// Makes a herdr space for a project in the ledger, or for one of the new repos.
-async function reopenProject(root) {
-  const e = ledger.get(root) || newRepos().find((r) => r.root === root) || otherRepos().find((r) => r.root === root);
+// Makes a herdr space for a project in the ledger, or for one of the new repos. A space closed until a date
+// passes its own root and label as `known`, so it comes back even after its ledger entry was forgotten.
+async function reopenProject(root, known) {
+  const e = ledger.get(root) || known || newRepos().find((r) => r.root === root) || otherRepos().find((r) => r.root === root);
   if (!e) return { status: 404, error: 'unknown project' };
   const snap = await herdrSnapshot();
   if (!snap.available) return { status: 502, error: 'herdr not reachable' };

@@ -174,7 +174,9 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   was down opens then. **Spaces closed until a date** (palette, or **More**
   on the phone) lists them with **Open now** and **Forget** (it stays
   closed). They are kept in `until.json` in Corral's data folder; one that
-  fails to open 5 times shows its error and waits for **Open now**.
+  fails to open 5 times shows its error and waits for **Open now**. On the
+  Mac page, such a space also stays under **Inactive projects**, where it
+  shows when it comes back and **Open now**, with no × to forget it.
 - **Paused work.** A space whose project has a note from `/pause` (in
   `~/.claude/pause-state/`) shows ⏸ beside its name; hover for when it was
   saved and its task. A click opens a menu: **Resume with /restart** opens
