@@ -51,7 +51,7 @@ function ago(ms) {
 function statusOf(w) {
   if (!w.claude) return { cls: '', text: 'Shell', rank: 2 };
   if (w.claude.status === 'waiting') {
-    const text = { 'permission prompt': 'Needs permission', 'input needed': 'Has a question' }[w.claude.waitingFor] || 'Waiting on a prompt';
+    const text = { 'permission prompt': 'Needs permission', 'sandbox request': 'Needs permission', 'input needed': 'Has a question' }[w.claude.waitingFor] || 'Waiting on a prompt';
     return { cls: 'need', text, rank: 0 };
   }
   if (w.claude.status === 'busy') return { cls: 'busy', text: 'Working', rank: 1 };
@@ -201,7 +201,9 @@ function renderAskbar(w) {
   const chat = Boolean(current?.chat);
   // Claude waits on a prompt or question whose answers the Mac could not read on the screen (on November 30,
   // 2026 Chat showed nothing at all for one). Say so, and that the window grows to read a question.
-  const unread = !w?.prompt && !w?.question && ['permission prompt', 'input needed'].includes(w?.claude?.waitingFor) ? w.claude.waitingFor : '';
+  // Claude Code has more waits than these two ("dialog open" for /model or a paused session, "goal proposal",
+  // "worker request"); Chat gives each a notice, so it never shows nothing while Claude waits.
+  const unread = !w?.prompt && !w?.question && w?.claude?.status === 'waiting' ? w.claude.waitingFor || 'other' : '';
   const trust = !w?.prompt && !w?.question && !unread && current?.trust;
   const key = w?.prompt || w?.question ? JSON.stringify([w.prompt || w.question, chat]) : unread ? `unread:${unread}` : trust ? 'trust' : '';
   if (key === askShown) return;
@@ -210,9 +212,11 @@ function renderAskbar(w) {
   if (w?.prompt) bar.replaceChildren(h('div', { class: 'head' }, 'Claude is asking for permission. Answer:'), askBlock(w, chat));
   else if (w?.question) bar.replaceChildren(h('div', { class: 'head' }, w.question.review ? 'Check your answers, then submit:' : 'Claude has a question. Answer:'), questionBlock(w, { text: chat }));
   else if (unread) {
-    bar.replaceChildren(h('div', { class: 'head' }, unread === 'input needed'
-      ? 'Claude has a question, but its answers are not on the screen yet. Corral makes the window taller to read them. If this stays, answer in the terminal.'
-      : 'Claude is asking for permission, but Corral cannot read the answers on the screen. Answer in the terminal.'));
+    bar.replaceChildren(h('div', { class: 'head' }, {
+      'input needed': 'Claude has a question, but its answers are not on the screen yet. Corral makes the window taller to read them. If this stays, answer in the terminal.',
+      'permission prompt': 'Claude is asking for permission, but its answers are not on the screen yet. Corral makes the window taller to read them. If this stays, answer in the terminal.',
+      'sandbox request': 'Claude asks to reach the network outside its sandbox, but Corral cannot read the answers. Answer in the terminal.',
+    }[unread] || 'Claude is waiting on a dialog that Chat cannot show. Answer in the terminal.'));
   } else if (trust) {
     bar.replaceChildren(h('div', { class: 'head' }, 'Claude Code asks whether to trust this folder.'),
       h('div', { class: 'ask' }, h('div', { class: 'answers' },

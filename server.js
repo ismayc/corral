@@ -641,7 +641,12 @@ function overview({ screens = true } = {}) {
     const rest = screens && claude ? restState(claude) : null;
     const asking = Boolean(screen) && claude.waitingFor === 'input needed';
     const question = asking ? withQuestionKey(questionPrompt(s.id, screen, screenLines(s.id, true)), claude) : null;
-    if (screens && s.tmux && !s.exited) fitQuestion(s, asking, screen, Boolean(question));
+    const prompt = screen && isPrompt(claude) ? withKey(permissionPrompt(s.id, screen, claude), claude) : null;
+    // A permission prompt whose answers a short window cuts is held and grown as a question is, until it closes;
+    // one that can be read whole leaves the window alone.
+    const promptRead = Boolean(prompt && !prompt.cut);
+    const holdPrompt = Boolean(screen) && isPrompt(claude) && (!promptRead || Boolean(s.grown));
+    if (screens && s.tmux && !s.exited) fitQuestion(s, asking || holdPrompt, screen, asking ? Boolean(question) : promptRead);
     return {
       ...publicSession(s),
       activity: p ? p.activity : null,
@@ -651,8 +656,8 @@ function overview({ screens = true } = {}) {
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
         // The push watcher needs the conversation id; the pages do not get it.
         ...(screens ? {} : { sessionId: claude.sessionId }) } : null,
-      askKey: claude?.waitingFor === 'permission prompt' ? promptKey(claude) : null,
-      prompt: screen && claude.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, screen, claude), claude) : null,
+      askKey: isPrompt(claude) ? promptKey(claude) : null,
+      prompt,
       question,
       muted: Boolean(push.muted[s.id]),
       queued: queue.count(s.id),
@@ -1085,7 +1090,12 @@ const rejoin = (a, b) => (/\S{30,}$/.test(a) ? a + b : `${a} ${b}`);
 function permissionPrompt(id, screen, claude) {
   const lines = screen || screenLines(id);
   if (!lines) return null;
-  const end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in )/.test(l));
+  // In a short window Claude Code scrolls the answers and marks the first or last one shown with an arrow
+  // ("↓ 2. Yes, allow reading from"), and puts "↑ 13 more lines" under them (2.1.332, November 30, 2026).
+  const opt = (l) => l.match(/^\s*(?:[❯↑↓]\s*)?(\d)\.\s+(.*)$/);
+  let end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in )/.test(l));
+  // A sandbox's network request ("waitingFor": "sandbox request") has no footer: its answers end the screen.
+  if (end < 0 && claude?.waitingFor === 'sandbox request') end = lines.findLastIndex((l) => l.trim()) + 1;
   if (end < 0) return null;
   // Only a plan's footer names a file to edit. Corral reads it only from ~/.claude/plans.
   const isPlan = /^\s*ctrl\+g to edit in /.test(lines[end]);
@@ -1096,7 +1106,6 @@ function permissionPrompt(id, screen, claude) {
   const planFile = named ? named.match(/^~\/\.claude\/plans\/([\w.-]+\.md)$/)?.[1] : isPlan ? sessionPlan(claude) : '';
   // The answers are the last run numbered 1, 2, 3... above the footer. A line between two answers
   // continues the one above it, whether Claude Code indented the wrap or the terminal broke the line.
-  const opt = (l) => l.match(/^\s*(?:❯\s*)?(\d)\.\s+(.*)$/);
   let first = -1;
   for (let j = end - 1; j >= 0 && end - j < 40; j--) if (opt(lines[j])?.[1] === '1') { first = j; break; }
   if (first < 0) return null;
@@ -1108,7 +1117,7 @@ function permissionPrompt(id, screen, claude) {
     const m = opt(lines[j]);
     if (m && Number(m[1]) === options.length + 1) { options.push({ n: m[1], label: m[2].trim() }); hint = false; }
     else if (/^shift\+tab to approve/.test(lines[j].trim())) hint = true;
-    else if (lines[j].trim() && !hint) {
+    else if (lines[j].trim() && !hint && !/^[↑↓] \d+ more lines?$/.test(lines[j].trim())) {
       options[options.length - 1].label = rejoin(options[options.length - 1].label, lines[j].trim());
     }
   }
@@ -1123,9 +1132,12 @@ function permissionPrompt(id, screen, claude) {
   // A plan prompt is indented further than other prompts.
   const indent = Math.min(...text.map((l) => l.match(/^ */)[0].length));
   const answers = options.filter((o) => !(isPlan && /^Tell Claude what to change/.test(o.label)));
+  // An arrow on an answer means more answers are off the screen: `cut` asks fitQuestion for a taller window.
+  const cut = lines.slice(first, end).some((l) => /^\s*[↑↓]\s*\d\.\s/.test(l));
   return {
     text: text.map((l) => l.slice(indent)).join('\n'), options: answers.map((o) => ({ n: o.n, label: o.label.slice(0, 160) })),
     ...(isPlan ? { plan: readPlan(planFile) } : {}),
+    ...(cut ? { cut: true } : {}),
   };
 }
 
@@ -1148,6 +1160,9 @@ function sessionPlan(claude) {
 const promptKey = (claude) => crypto.createHash('sha256').update(`${claude.sessionId}:${claude.since}`).digest('hex').slice(0, 16);
 
 // The Claude Code status of one window, read fresh.
+// The waits answered like a permission prompt: a tool's permission, and a sandbox's network request.
+const isPrompt = (c) => ['permission prompt', 'sandbox request'].includes(c?.waitingFor);
+
 function windowClaude(s) {
   let root = s.pty.pid;
   if (s.tmux) { try { root = Number(tmux('display-message', '-p', '-t', SESSION_PREFIX + s.id, '#{pane_pid}').trim()); } catch {} }
@@ -1158,7 +1173,7 @@ function windowClaude(s) {
 // first, so an answer can only go to a prompt that is still open and offers that number.
 function answerPrompt(s, choice, key) {
   const c = windowClaude(s);
-  if (c?.waitingFor !== 'permission prompt') return { status: 409, error: 'no permission prompt is open in this window' };
+  if (!isPrompt(c)) return { status: 409, error: 'no permission prompt is open in this window' };
   const p = permissionPrompt(s.id, null, c);
   if (!p) return { status: 409, error: 'could not read the prompt on the screen' };
   if (key !== promptKey(c)) return { status: 409, error: 'Claude is asking something else now. Look again before answering.' };
@@ -1190,7 +1205,9 @@ function questionPrompt(id, screen, styled) {
   const sty = styled?.some((l) => l.includes('\x1b[')) ? styled : null;
   const lines = sty ? sty.map((l) => l.replace(SGR, '').replace(OSC, '').trimEnd()) : screen || screenLines(id);
   if (!lines) return null;
-  const opt = (l) => l.match(/^\s*(?:❯\s*)?(\d+)\.\s+(.*)$/);
+  // An answer starts at most 2 columns in (or after ❯, or the arrow of a scrolled list); a description is
+  // indented 5, so one of its lines that starts "1. " is no answer.
+  const opt = (l) => l.match(/^ {0,2}(?:[❯↑↓]\s*)?(\d+)\.\s+(.*)$/);
   // In a narrow window (a phone is about 39 columns) the footer wraps onto two or three lines, at any
   // word ("Esc" can end one line and "to cancel" start the next), so the last lines are joined and read
   // as one, up to "Enter to select".
@@ -1593,7 +1610,7 @@ function watchWindows() {
   if (!push.subs.length && !ntfy.on) { lastSeen.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
-    const st = !w.claude ? 'shell' : w.claude.waitingFor === 'permission prompt' ? 'permission' : w.claude.status;
+    const st = !w.claude ? 'shell' : isPrompt(w.claude) ? 'permission' : w.claude.status;
     // Before the first look, every window's state is old news; after it, a new window counts as just started.
     const was = lastSeen.has(w.id) ? lastSeen.get(w.id) : watchPrimed ? 'new' : st;
     lastSeen.set(w.id, st);
@@ -2367,7 +2384,7 @@ const server = http.createServer(async (req, res) => {
     if (act[2] === 'prompt' && req.method === 'GET') {
       const c = windowClaude(s);
       return send(res, 200, {
-        prompt: c?.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, null, c), c) : null,
+        prompt: isPrompt(c) ? withKey(permissionPrompt(s.id, null, c), c) : null,
         question: c?.waitingFor === 'input needed' ? withQuestionKey(questionPrompt(s.id, null, screenLines(s.id, true)), c) : null,
       });
     }

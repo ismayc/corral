@@ -19,6 +19,17 @@ in `package.json`.
 - **Plan prompts in narrow windows.** The plan's file is found from the
   session when the footer is cut off, so Chat shows the plan, and the
   wrapped hint under answer 3 no longer joins its label.
+- **Scrolled and cut permission prompts.** In a short window Claude Code
+  scrolls the answers and marks them with an arrow ("↓ 2."); Corral read
+  two answers as one label, so a tap could send the wrong number. The
+  arrows and the "↑ N more lines" marker are now read, and a prompt whose
+  answers are cut holds its window taller until it closes, as a question
+  does. A line in a question's description that starts with "1." is no
+  longer taken for an answer.
+- **Sandbox requests and other waits.** A sandbox's "Network request
+  outside of sandbox" dialog (no footer) shows its answers on the phone.
+  Any other wait Chat cannot show ("dialog open" for /model, and others)
+  now gets a notice in Chat, not an empty bar.
 
 ## 0.6.0 (November 29, 2026)
 

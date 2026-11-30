@@ -266,3 +266,68 @@ test('permissionPrompt without a plan footer has no plan field and keeps every a
   assert.equal('plan' in p, false);
   assert.equal(p.options.length, 2);
 });
+
+// Real screens from Claude Code 2.1.332 (November 30, 2026, captured in a scratch folder): in a short window
+// the answers scroll, with an arrow on the first or last one shown and "↑ N more lines" under them.
+const promptFixture = (name) => require('fs').readFileSync(require('path').join(__dirname, '..', 'fixtures', `prompt-${name}.txt`), 'utf8').trimEnd().split('\n');
+
+test('permissionPrompt reads scrolled answers by their arrows, marks them cut, and drops the more-lines marker', () => {
+  const { srv } = setup();
+  const ten = srv.permissionPrompt('x', promptFixture('perm-35x10'));
+  assert.deepEqual(ten.options.map((o) => o.label), ['Yes', 'Yes, allow reading from /usr/share/dict from this project']);
+  assert.equal(ten.cut, true);
+  const eleven = srv.permissionPrompt('x', promptFixture('perm-35x11'));
+  assert.deepEqual(eleven.options.map((o) => o.n), ['1', '2', '3']);
+  assert.equal(eleven.options[2].label, 'Yes, and switch to auto mode · auto mode handles these prompts for you');
+  // Scrolled down to answer 4, answer 1 is off the screen: nothing is offered rather than the wrong numbers.
+  assert.equal(srv.permissionPrompt('x', promptFixture('permdown-35x11')), null);
+  // Every answer on the screen, with the marker under them: whole, and No keeps its own label.
+  const whole = srv.permissionPrompt('x', promptFixture('perm-35x17'));
+  assert.deepEqual(whole.options.map((o) => o.label).at(-1), 'No');
+  assert.equal('cut' in whole, false);
+});
+
+test('a sandbox network request, which has no footer, reads as a prompt only for that wait', () => {
+  const { srv } = setup();
+  const screen = promptFixture('sandbox');
+  assert.equal(srv.permissionPrompt('x', screen), null);
+  assert.equal(srv.permissionPrompt('x', screen, { waitingFor: 'permission prompt' }), null);
+  const p = srv.permissionPrompt('x', screen, { waitingFor: 'sandbox request' });
+  assert.match(p.text, /^Network request outside of sandbox\nHost: example\.com\nDo you want to allow this connection\?$/);
+  assert.deepEqual(p.options.map((o) => o.n), ['1', '2', '3']);
+});
+
+test('a sandbox request is offered and answered like a permission prompt', async () => {
+  const c = setup();
+  const s = c.open('sandboxed');
+  c.claude(s, { status: 'waiting', waitingFor: 'sandbox request', statusUpdatedAt: 9 });
+  c.screen(s, promptFixture('sandbox').join('\n'));
+  const row = c.srv.overview().find((r) => r.id === s.id);
+  assert.deepEqual(row.prompt.options.map((o) => o.n), ['1', '2', '3']);
+  assert.equal(row.askKey, row.prompt.key);
+  assert.deepEqual(c.srv.answerPrompt(s, '1', row.prompt.key), { status: 200, ok: true });
+  assert.deepEqual(c.tmux.keys.at(-1).keys, ['-l', '1']);
+});
+
+test('a permission prompt with cut answers holds the window taller until it closes; a whole one is left alone', () => {
+  const c = setup();
+  const s = c.open('short');
+  c.claude(s, { status: 'waiting', waitingFor: 'permission prompt', statusUpdatedAt: 3 });
+  const w = c.tmux.sessions.get(`wt-${s.id}`);
+  Object.assign(w, { width: 35, height: 11, clients: [[35, 11, s.pty.pid]] });
+  s.clients.add({ readyState: 1, send() {} });
+  w.screen = promptFixture('perm-35x17').join('\n');
+  c.srv.overview();
+  assert.equal(c.tmux.calls.some((a) => a[0] === 'resize-window'), false);
+  w.screen = promptFixture('perm-35x11').join('\n');
+  c.srv.overview();
+  c.srv.overview();
+  assert.deepEqual([w.width, w.height], [100, 50]);
+  // Redrawn whole at the new size: the hold stays until the prompt closes.
+  w.screen = promptFixture('perm-35x17').join('\n');
+  c.srv.overview();
+  assert.deepEqual([w.width, w.height, w.options['window-size']], [100, 50, 'manual']);
+  c.claude(s, { status: 'busy', statusUpdatedAt: 4 });
+  c.srv.overview();
+  assert.equal('window-size' in w.options, false);
+});

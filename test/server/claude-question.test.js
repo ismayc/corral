@@ -409,3 +409,11 @@ test('GET /prompt returns the open question, and POST /answer with question: tru
     assert.equal(c.tmux.keys.length, 3);
   } finally { await h.close(); }
 });
+
+test('a description line that starts with a number is no answer, and a scrolled answer keeps its number', () => {
+  const { srv } = setup();
+  const q = srv.questionPrompt('x', ['Pick a step', '❯ 1. Check', '     1. Run tests first, then lint.', '  2. Ship',
+    '↓ 3. Wait', 'Enter to select · Esc to cancel']);
+  assert.deepEqual(q.options.map((o) => [o.n, o.label]), [['1', 'Check'], ['2', 'Ship'], ['3', 'Wait']]);
+  assert.equal(q.options[0].detail, '1. Run tests first, then lint.');
+});

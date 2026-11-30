@@ -1,0 +1,27 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /…/scratchpad/play · /rc
+
+
+❯ Run this with the Bash tool: curl -sI https://example.com |
+  head -1
+
+⏺ Fetching HTTP headers from example.com, first line only · 16s
+
+  ⎿  $ curl -sI https://example.com | head -1 (16s)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+
+
+
+───────────────────────────────────────────────────────────────
+ Network request outside of sandbox
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Host: example.com
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to allow this connection?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for example.com
+   3. No, and tell Claude what to do differently (esc)
+

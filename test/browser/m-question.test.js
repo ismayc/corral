@@ -175,7 +175,15 @@ test('Chat says so when Claude waits on a question or prompt that the Mac cannot
   await refresh(asking(SINGLE));
   assert.equal(p.text('#askbar .head'), 'Claude has a question. Answer:');
   await refresh(win('a', { claude: claude('waiting', { waitingFor: 'permission prompt' }), prompt: null }));
-  assert.equal(p.text('#askbar .head'), 'Claude is asking for permission, but Corral cannot read the answers on the screen. Answer in the terminal.');
+  assert.match(p.text('#askbar .head'), /^Claude is asking for permission, but its answers are not on the screen yet\./);
+  await refresh(win('a', { claude: claude('waiting', { waitingFor: 'sandbox request' }), prompt: null }));
+  assert.match(p.text('#askbar .head'), /^Claude asks to reach the network outside its sandbox/);
+  assert.equal(p.text('#tsub'), 'Needs permission · ~/repos/a');
+  // Waits Corral has no reader for ("dialog open" for /model, or none named) still get a notice.
+  await refresh(win('a', { claude: claude('waiting', { waitingFor: 'dialog open' }) }));
+  assert.equal(p.text('#askbar .head'), 'Claude is waiting on a dialog that Chat cannot show. Answer in the terminal.');
+  await refresh(win('a', { claude: claude('waiting', { waitingFor: undefined }) }));
+  assert.equal(p.text('#askbar .head'), 'Claude is waiting on a dialog that Chat cannot show. Answer in the terminal.');
   await refresh(win('a', { claude: claude('busy') }));
   assert.equal(p.$('#askbar').hidden, true);
 });
