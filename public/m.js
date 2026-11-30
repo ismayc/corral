@@ -271,7 +271,11 @@ async function cardKey(w, key) {
 }
 
 // A general sheet for the window menu, the last reply, renaming, and the quick reply editor.
+// A search sheet passes tall, so its box stays near the top of the screen with the keyboard open.
 function sheet(title, ...body) {
+  const tall = body[0] === 'tall';
+  if (tall) body.shift();
+  $('#gen').classList.toggle('tall', tall);
   $('#gentitle').textContent = title;
   $('#genbody').replaceChildren(...body);
   $('#gen').hidden = false;
@@ -1462,7 +1466,7 @@ function showJobs() {
 }
 function showSearch() {
   const box = h('div', {});
-  sheet('Search every conversation', box);
+  sheet('Search every conversation', 'tall', box);
   window.CorralTools.search(box, { toast, onResumed: (x) => { closeSheet(); openById(x.id); } });
 }
 function showTotals() {

@@ -3,6 +3,14 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Phone search stays above the keyboard.** The "Start something" sheet
+  and "Search every conversation" now open tall, with the search box near
+  the top of the screen, and every phone sheet fits the part of the screen
+  the keyboard leaves. Before, iOS kept the sheet's bottom under the
+  keyboard, so the box went under it.
+
 ## 0.6.0 (November 29, 2026)
 
 - **Hear when Corral stops.** `scripts/install-health.sh` installs a

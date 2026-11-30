@@ -195,9 +195,13 @@ test('the phone\'s More menu opens Search and Usage totals in sheets, and a resu
   await m.settle();
   assert.equal(p.sheetTitle(), 'Usage totals');
   assert.equal(p.$('#gen .tbig').textContent, '$194');
+  assert.equal(p.$('#gen').classList.contains('tall'), false);
   p.$('#toolsbtn').click();
   p.button('Search every conversation').click();
   assert.equal(p.sheetTitle(), 'Search every conversation');
+  // A search sheet keeps its box near the top of the screen, above the keyboard.
+  assert.equal(p.$('#gen').classList.contains('tall'), true);
+  assert.equal(p.$('#genbody').firstChild.firstChild.className, 'tsearch');
   const input = p.$('#gen input.tsearch');
   input.value = 'walrus';
   input.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter' }));
