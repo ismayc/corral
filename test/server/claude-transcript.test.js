@@ -476,3 +476,57 @@ test('lastPrompt counts a skill whose expanded prompt arrives on a later read', 
   fs.appendFileSync(file, `${JSON.stringify(expanded)}\n`);
   assert.equal(c.srv.lastPrompt({ sessionId }), '/wrap-up');
 });
+
+test('the overview carries a summary of the last reply while Claude is idle, read once per change to the file', () => {
+  const { c, s, sessionId } = withClaude();
+  const row = () => c.srv.overview().find((w) => w.id === s.id).claude;
+  assert.equal(row().summary, null); // no transcript yet
+  const file = c.transcript(sessionId, [user('go'), assistant([text('I fixed the bug.\n\nNext steps:\n1. Run the tests.')])]);
+  const then = new Date('2026-11-29T12:00:00Z');
+  fs.utimesSync(file, then, then);
+  assert.deepEqual(row().summary, { done: 'I fixed the bug.', next: { label: 'Next steps', items: ['Run the tests.'] } });
+  // The same size and time give the cached summary, even though the file now says something else.
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('I fixed', 'I fixxd'));
+  fs.utimesSync(file, then, then);
+  assert.equal(row().summary.done, 'I fixed the bug.');
+  c.transcript(sessionId, [user('go'), assistant([toolUse])]);
+  assert.equal(row().summary, null); // only tools since your message
+  assert.equal(c.srv.overview({ screens: false })[0].claude.summary, null);
+});
+
+test('the overview has no summary while Claude works, or in a window parked with /clear', () => {
+  const { c, s, sessionId } = withClaude();
+  c.transcript(sessionId, [user('/clear'), assistant([text('Done.')])]);
+  assert.equal(c.srv.overview()[0].claude.summary, null);
+  c.claude(s, { status: 'busy', sessionId });
+  c.transcript(sessionId, [user('go'), assistant([text('Done.')])]);
+  assert.equal(c.srv.overview()[0].claude.summary, null);
+});
+
+test('replySummary gives null when the transcript cannot be read', () => {
+  const { c, sessionId } = withClaude();
+  const file = c.transcript(sessionId, []);
+  fs.rmSync(file);
+  fs.mkdirSync(file); // found, but reading it fails
+  assert.equal(c.srv.replySummary({ sessionId }), null);
+});
+
+test('the summary reads only the last message of the reply, which may span several lines under one id', () => {
+  const { c, s, sessionId } = withClaude();
+  const msg = (id, ...blocks) => ({ type: 'assistant', message: { role: 'assistant', id, content: blocks } });
+  c.transcript(sessionId, [
+    user('go'),
+    msg('m1', text('Now committing and pushing.'), toolUse),
+    toolResult,
+    msg('m2', text('The fix is pushed.')),
+    msg('m2', toolUse),
+    msg('m2', text('Should I tag a release?')),
+  ]);
+  const row = () => c.srv.overview().find((w) => w.id === s.id).claude.summary;
+  assert.deepEqual(row(), { done: 'The fix is pushed.', next: { label: 'Question', items: ['Should I tag a release?'] } });
+  // Lines with no message id: only the last one counts.
+  c.transcript(sessionId, [user('go'), assistant([text('Working on it.')]), assistant([text('All done.')])]);
+  assert.deepEqual(row(), { done: 'All done.', next: null });
+  // The whole reply is still there for the Last reply sheet.
+  assert.equal(c.srv.lastReply(s).text, 'Working on it.\n\nAll done.');
+});

@@ -23,6 +23,7 @@ const history = require('./lib/history');
 const queueLib = require('./lib/queue');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
+const { summarize } = require('./lib/summary');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.CORRAL_PORT || process.env.WEBTERM_PORT || 8777);
@@ -641,7 +642,8 @@ function overview({ screens = true } = {}) {
       activity: p ? p.activity : null,
       claude: claude ? { status: claude.status, waitingFor: claude.waitingFor, since: claude.since, mode: screen ? screenMode(screen) : null,
         cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: screens ? lastPrompt(claude) : null,
-        usage: screens ? windowUsage(claude) : null } : null,
+        usage: screens ? windowUsage(claude) : null,
+        summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null } : null,
       askKey: claude?.waitingFor === 'permission prompt' ? promptKey(claude) : null,
       prompt: screen && claude.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, screen), claude) : null,
       question,
@@ -832,8 +834,17 @@ function lastReply(s) {
   if (!c) return { status: 409, error: 'Claude Code is not running in this window' };
   const file = transcriptFile(c);
   if (!file) return { status: 404, error: 'no transcript yet' };
+  const text = replyText(file);
+  return text ? { status: 200, text, at: fs.statSync(file).mtimeMs } : { status: 200, text: null };
+}
+
+// The text of Claude's last reply in a transcript, or null. With `final`, only the text of the reply's last
+// message, which holds the result; the messages before it in the same reply are often progress notes ("Now
+// committing"). Claude Code writes each block of a message on its own line, under one message id.
+function replyText(file, final = false) {
   const lines = tailLines(file, 1024 * 1024);
   const texts = [];
+  let id;
   for (let i = lines.length - 1; i >= 0; i--) {
     let d;
     try { d = JSON.parse(lines[i]); } catch { continue; }
@@ -843,13 +854,33 @@ function lastReply(s) {
       const typed = typeof content === 'string' || (Array.isArray(content) && content.some((x) => x?.type === 'text'));
       if (typed && !d.isMeta) break; // the message you sent; the reply starts after it
     } else if (d.type === 'assistant' && Array.isArray(content)) {
-      for (const x of [...content].reverse()) if (x?.type === 'text' && x.text.trim()) texts.unshift(x.text.trim());
+      const mine = content.filter((x) => x?.type === 'text' && x.text.trim());
+      if (final && mine.length) {
+        if (id === undefined) id = d.message.id ?? null;
+        else if (id === null || d.message.id !== id) break;
+      }
+      for (const x of mine.reverse()) texts.unshift(x.text.trim());
     }
   }
-  if (!texts.length) return { status: 200, text: null };
-  let text = texts.join('\n\n');
-  if (text.length > 6000) text = `…${text.slice(-6000)}`;
-  return { status: 200, text, at: fs.statSync(file).mtimeMs };
+  if (!texts.length) return null;
+  const text = texts.join('\n\n');
+  return text.length > 6000 ? `…${text.slice(-6000)}` : text;
+}
+
+// A short summary of the last reply (lib/summary.js) for the card of a window whose Claude has finished.
+// Cached by the transcript's size and time, since the pages ask every few seconds.
+const summaryCache = new Map();
+function replySummary(c) {
+  try {
+    const file = transcriptFile(c);
+    if (!file) return null;
+    const { size, mtimeMs } = fs.statSync(file);
+    const hit = summaryCache.get(file);
+    if (hit?.size === size && hit.mtimeMs === mtimeMs) return hit.summary;
+    const summary = summarize(replyText(file, true));
+    summaryCache.set(file, { size, mtimeMs, summary });
+    return summary;
+  } catch { return null; }
 }
 
 // What you typed, as it should read in the conversation: a slash command as "/name args", and nothing
@@ -2456,7 +2487,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, replySummary, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

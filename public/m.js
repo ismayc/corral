@@ -410,6 +410,17 @@ async function showLastReply(w) {
     h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => { closeSheet(); openTerm(w); } }, 'Open the window')));
 }
 
+// When Claude has finished, its card says what was done and what comes next, as the Mac sends it (the first
+// paragraph of the last reply, and the list under its next steps or questions for you: lib/summary.js).
+// A tap on it opens the whole reply; a link in it opens as any link does.
+function summaryBlock(w) {
+  const s = w.claude?.summary;
+  if (!s) return null;
+  const text = [s.done, s.next ? `**${s.next.label}:**\n${s.next.items.map((i) => `- ${i}`).join('\n')}` : null].filter(Boolean).join('\n\n');
+  return h('div', { class: 'summary md', 'aria-label': `Summary of the last reply in ${w.label}`,
+    onclick: (e) => { e.stopPropagation(); if (!e.target.closest('a')) showLastReply(w); } }, markdown(text));
+}
+
 // Press and hold a card to read Claude's last reply without opening the window.
 let pressTimer = null, pressStart = null, pressedAt = 0;
 const longPressed = () => Date.now() - pressedAt < 700;
@@ -509,7 +520,7 @@ function renderList() {
         h('button', { class: 'more', 'aria-label': `More for ${w.label}`, onclick: (e) => { stop(e); windowMenu(w); } }, '⋯')),
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
       tags.length ? h('div', { class: 'tags' }, ...tags) : null,
-      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : null));
+      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : summaryBlock(w)));
   }
   const spacer = h('div', { 'aria-hidden': 'true' });
   const keep = list.scrollTop; // the list redraws every few seconds; stay where the reader is

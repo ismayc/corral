@@ -5,6 +5,13 @@ in `package.json`.
 
 ## Unreleased
 
+- **Summaries on finished windows.** On the phone's home list, the card of a
+  window whose Claude has finished shows a short summary of its last
+  message: what was done (the first paragraph) and what comes next (the list
+  under its next steps, open items, or questions for you, or a closing
+  question). It is read from the reply's own words, with no model call. A
+  tap on it opens the whole reply. A permission prompt or a question takes
+  its place while one is open.
 - **Plan usage limits outside the windows.** The Mac page's sidebar (under
   the logo) and the phone's home header show the 5-hour limit, the weekly
   limit, and the weekly Fable limit, each with the time to its reset, in

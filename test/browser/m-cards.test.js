@@ -344,3 +344,34 @@ test('"Tell Claude what to change" sends deny and says to type the changes', asy
   assert.deepEqual(p.api.called('POST', '/api/sessions/a/answer')[0].body, { choice: 'deny', key: 'kp' });
   assert.equal(p.toast(), "Plan not approved. Type what to change in a's message box.");
 });
+
+test('a finished window\'s card shows what was done and what comes next; a tap opens the whole reply', async () => {
+  const summary = { done: 'I fixed the **bug**.', next: { label: 'Next steps', items: ['Run the tests.', 'See https://example.com'] } };
+  const p = await phone([win('a', { claude: claude('idle', { summary }) }), win('b', { claude: claude('idle', { summary: { done: null, next: { label: 'Question', items: ['Commit it?'] } } }) }),
+    win('c', { claude: claude('idle', { summary: { done: 'Only this.', next: null } }) }), win('d', { claude: claude('idle') })],
+  { routes: { 'GET /api/sessions/a/last': { text: 'The whole reply.' } } });
+  const box = p.card('a').querySelector('.summary');
+  assert.equal(box.getAttribute('aria-label'), 'Summary of the last reply in a');
+  assert.equal(box.querySelector('p strong').textContent, 'bug');
+  assert.equal(box.querySelectorAll('p')[1].textContent, 'Next steps:');
+  assert.deepEqual([...box.querySelectorAll('li')].map((li) => li.textContent), ['Run the tests.', 'See https://example.com']);
+  assert.equal(p.card('b').querySelector('.summary').textContent, 'Question:Commit it?');
+  assert.equal(p.card('c').querySelector('.summary').textContent, 'Only this.');
+  assert.equal(p.card('d').querySelector('.summary'), null);
+  // A link in it does not open the reply (or the window); a tap anywhere else opens the reply.
+  box.querySelector('a').dispatchEvent(new p.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(p.sheetTitle(), 'Open this link?');
+  assert.equal(p.$('#termview').hidden, true);
+  box.querySelector('li').click();
+  await settle();
+  assert.equal(p.sheetTitle(), 'a: last reply');
+  assert.equal(p.text('#genbody .reply'), 'The whole reply.');
+  assert.equal(p.$('#termview').hidden, true);
+});
+
+test('a question or permission prompt on a card takes the place of the summary', async () => {
+  const summary = { done: 'Done.', next: null };
+  const p = await phone([win('a', { claude: claude('waiting', { waitingFor: 'permission prompt', summary }), prompt: PROMPT })]);
+  assert.ok(p.card('a').querySelector('.ask'));
+  assert.equal(p.card('a').querySelector('.summary'), null);
+});
