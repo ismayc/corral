@@ -1402,6 +1402,8 @@ async function renderNotify() {
     kids.push(p(`Notifications are on for this ${/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device'}.`, 'state'),
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
+      pref('context', 'A conversation nears auto-compact', 'Its context passes 160k tokens. Claude Code auto-compacts at about 200k.'),
+      pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 80%.'),
       pref('away', 'Only when I am away from the Mac', 'Nothing is sent while the Mac has been used in the last 2 minutes.'),
       h('div', { class: 'btns' },
         h('button', { onclick: () => api('/api/push/test', { method: 'POST', body: { endpoint: sub.endpoint } })

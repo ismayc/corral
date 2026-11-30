@@ -23,6 +23,7 @@ const history = require('./lib/history');
 const queueLib = require('./lib/queue');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
+const alertsLib = require('./lib/alerts');
 const { summarize } = require('./lib/summary');
 
 const HOST = '127.0.0.1';
@@ -644,7 +645,9 @@ function overview({ screens = true } = {}) {
       claude: claude ? { status: claude.status, waitingFor: claude.waitingFor, since: claude.since, mode: screen ? screenMode(screen) : null,
         cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: sent?.text ?? null, lastPromptAt: sent?.at ?? null,
         usage: screens ? windowUsage(claude) : null,
-        summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null } : null,
+        summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
+        // The push watcher needs the conversation id; the pages do not get it.
+        ...(screens ? {} : { sessionId: claude.sessionId }) } : null,
       askKey: claude?.waitingFor === 'permission prompt' ? promptKey(claude) : null,
       prompt: screen && claude.waitingFor === 'permission prompt' ? withKey(permissionPrompt(s.id, screen), claude) : null,
       question,
@@ -1414,7 +1417,8 @@ function loadPush() {
   }
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
-  push.prefs = { turn: true, permission: true, away: true, awake: true, ...push.prefs };
+  // context and limits: the early warnings in lib/alerts.js.
+  push.prefs = { turn: true, permission: true, away: true, awake: true, context: true, limits: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -1511,7 +1515,7 @@ function watchWindows() {
   let mutedChanged = false;
   for (const id of Object.keys(push.muted)) if (!live.some((w) => w.id === id)) { delete push.muted[id]; mutedChanged = true; }
   if (mutedChanged) savePush();
-  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); watchPrimed = false; return; }
+  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
     const st = !w.claude ? 'shell' : w.claude.waitingFor === 'permission prompt' ? 'permission' : w.claude.status;
@@ -1536,12 +1540,30 @@ function watchWindows() {
   }
   for (const id of lastSeen.keys()) if (!live.some((w) => w.id === id)) lastSeen.delete(id);
   watchPrimed = true;
+  events.push(...earlyWarnings(live));
   if (!events.length || (push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) return;
   // Web Push gets the whole event; ntfy, on a public server, only the window's name and the reason.
   for (const { kind, brief, ...e } of events) {
     pushAll(e);
     ntfy.send({ title: e.title, brief, tag: kind });
   }
+}
+// Context near auto-compact, and plan limits nearly used up (lib/alerts.js). Reading every window's transcript
+// usage costs more than the status check, so this runs every 30 seconds, not every 3. Each kind is checked
+// even with its setting off, so turning it on later does not announce what was already there.
+const ALERT_EVERY = 30000;
+const alerts = alertsLib.createAlerts();
+let alertsAt = 0;
+function earlyWarnings(live, now = Date.now()) {
+  if (now - alertsAt < ALERT_EVERY) return [];
+  alertsAt = now;
+  const rows = live.filter((w) => w.claude?.sessionId).map((w) => ({
+    id: w.id, label: w.label, sessionId: w.claude.sessionId,
+    used: windowUsage({ sessionId: w.claude.sessionId })?.context?.used ?? null,
+  }));
+  const found = [...alerts.context(rows), ...alerts.limits(limits.read(LIMITS_FILE), now)];
+  alerts.prime();
+  return found.filter((e) => (e.kind === 'context' ? push.prefs.context : push.prefs.limits));
 }
 const ntfy = ntfyLib.createNtfy(path.join(DATA_DIR, 'ntfy.json'));
 // Scheduled `claude -p` runs on this Mac and the Macs named in job-hosts (lib/jobs.js).
@@ -2352,7 +2374,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'away', 'awake']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'away', 'awake', 'context', 'limits']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -2483,6 +2505,8 @@ module.exports = {
     get openRoots() { return openRoots; },
     get caffeinate() { return caffeinate; },
     get watchPrimed() { return watchPrimed; },
+    get alerts() { return alerts; },
+    get alertsAt() { return alertsAt; }, set alertsAt(v) { alertsAt = v; },
     set rootCache(v) { rootCache = v; },
   },
   constants: { PORT, TMUX, TMUX_SOCKET, TS_BIN, HERDR, DATA_DIR, CLAUDE_DIR, SESSION_PREFIX, UPLOAD_DIR, REPOS_DIR },
@@ -2492,7 +2516,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

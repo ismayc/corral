@@ -356,6 +356,13 @@ network between your own devices.
   below) and iOS 16.4 or later. On Android and desktop browsers, a permission
   notification also has **Allow** and **Deny** buttons; an iPhone does not
   show them.
+- **Early warnings.** The same notifications (and ntfy) also say when a
+  conversation's context passes 160k tokens, and when the 5-hour, weekly, or
+  weekly Fable limit reaches 80%. Claude Code auto-compacts at about 200k
+  tokens: on this Mac, 110 auto-compacts all started at 200k or more, which
+  a 1M-token model shows as only 20% to 30% full. So the warning counts
+  tokens, not the percent. Each warning comes once per conversation (again
+  after a compact) or once per limit window. Turn either off under Alerts.
 - **Keep the Mac awake.** While any window is working or waiting on a prompt,
   Corral stops the Mac from going to sleep on its own (`caffeinate -i`), so
   the phone can still reach it. Closing the lid still sleeps. Turn it off

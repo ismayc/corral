@@ -73,7 +73,8 @@ test('Turn on notifications asks, subscribes with the Mac\'s key, and registers 
   assert.equal(p.toast(), 'Notifications are on.');
   assert.equal(ps(p)[0], 'Notifications are on for this device.');
   assert.deepEqual(boxes(p), {
-    'A permission prompt opens': false, 'Claude finishes its turn': true, 'Only when I am away from the Mac': true, 'Keep the Mac awake while Claude works': false,
+    'A permission prompt opens': false, 'Claude finishes its turn': true, 'A conversation nears auto-compact': false, 'A plan limit is nearly used': false,
+    'Only when I am away from the Mac': true, 'Keep the Mac awake while Claude works': false,
   });
 });
 

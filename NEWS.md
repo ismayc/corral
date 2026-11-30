@@ -5,6 +5,15 @@ in `package.json`.
 
 ## Unreleased
 
+- **Early warnings for context and plan limits.** The phone's notifications
+  and ntfy now also say when a conversation's context passes 160k tokens and
+  when a plan limit (5-hour, weekly, or weekly Fable) reaches 80%. The context
+  line is a token count because Claude Code auto-compacts at about 200k
+  tokens, well under the 1M window: 110 auto-compacts on this Mac between
+  October 28 and November 28, 2026 started at 200,876 to 775,141 tokens, never
+  lower. Each warning comes once, and again only after a compact or a new
+  limit window. Two new switches under Alerts turn them off. New:
+  `lib/alerts.js`; the checks run every 30 seconds.
 - **Summaries on finished windows.** On the phone's home list, the card of a
   window whose Claude has finished shows a short summary of its last
   message: what was done (the first paragraph) and what comes next (the list
