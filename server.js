@@ -24,6 +24,7 @@ const queueLib = require('./lib/queue');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
+const transcriptsLib = require('./lib/transcripts');
 const { summarize } = require('./lib/summary');
 
 const HOST = '127.0.0.1';
@@ -979,6 +980,37 @@ function exportConversation(root, id, format) {
     body: format === 'md' ? history.markdown(meta, items) : history.html(meta, items),
   };
 }
+// Every conversation on this Mac (lib/transcripts.js), for a search across all of them and for totals by day.
+const convIndex = transcriptsLib.createIndex(PROJECTS_DIR(), { typedText });
+
+// The search, with the herdr space each result's folder belongs to (when there is one) and whether that space
+// has a window open, so the page can offer Resume or say why not.
+async function searchConversations(q) {
+  await convIndex.refresh();
+  const r = convIndex.search(q);
+  const spaces = (await herdrSnapshot()).spaces;
+  const running = new Set(openWindows().map((w) => w.claudeSession).filter(Boolean));
+  for (const c of r.results) {
+    const s = c.cwd && spaces.find((x) => x.root === c.cwd);
+    c.space = s ? { id: s.id, label: s.label } : null;
+    c.open = Boolean(s && [...sessions.values()].some((x) => !x.exited && x.space === s.id));
+    c.running = running.has(c.id); // open in a window now
+  }
+  return r;
+}
+
+// Resumes a conversation found by the search: in its space's window when its folder is a herdr space (as
+// Past conversations does), else in a new window of its own in that folder.
+async function resumeFound(id) {
+  await convIndex.refresh();
+  const e = convIndex.find(id);
+  if (!e?.cwd || !fs.existsSync(e.cwd)) return { status: 404, error: 'no such conversation, or its folder is gone' };
+  const s = (await herdrSnapshot()).spaces.find((x) => x.root === e.cwd);
+  if (s) return resumeConversation(s.id, s.root, id);
+  const w = createSession(e.cwd, path.basename(e.cwd), null, null, id, null);
+  return { status: 201, ...publicSession(w) };
+}
+
 // Resumes a past conversation in a new window for the space. A space has one window, so one that is open
 // already is refused; close it first.
 function resumeConversation(space, root, id) {
@@ -2254,6 +2286,16 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = resumeConversation(body.space, await rootFor(body.space), body.id);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/search' && req.method === 'GET') return send(res, 200, await searchConversations(url.searchParams.get('q') || ''));
+  if (url.pathname === '/api/search/resume' && req.method === 'POST') {
+    const body = await readJson(req);
+    const { status, ...r } = await resumeFound(body?.id);
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/totals' && req.method === 'GET') {
+    await convIndex.refresh();
+    return send(res, 200, convIndex.totals());
+  }
   if (url.pathname === '/api/version' && req.method === 'GET') return send(res, 200, { version: pageVersion() });
   if (url.pathname === '/api/hub' && req.method === 'GET') return send(res, 200, { url: urlFile(HUB_FILE), watch: urlFile(WATCH_FILE) });
   if (url.pathname === '/api/remote' && req.method === 'GET') {
@@ -2485,6 +2527,7 @@ function start(port = PORT) {
   setInterval(herdrSnapshot, 30000).unref(); // notices closed spaces even with no page open
   detectTailnet();
   setInterval(detectTailnet, 60000).unref(); // picks up Tailscale starting, or a renamed Mac
+  setTimeout(convIndex.refresh, 5000).unref(); // the first read of every transcript takes seconds
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -2514,7 +2557,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

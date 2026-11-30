@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/tools.css">
 <script src="/theme.js"></script>
 <style>
   /* Corral: "dusk over the paddock". The colors are in theme.css, dark and light.
@@ -129,10 +130,10 @@
   .find .fnote { color:var(--muted); font-size:11px; white-space:nowrap; }
   .find button { padding:0 7px; line-height:18px; background:transparent; border-color:transparent; color:var(--muted); }
   .find button:hover { color:var(--text); border-color:var(--rail); }
-  #jobspanel { position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.25); display:flex; justify-content:center; align-items:flex-start; padding-top:8vh; }
-  #jobspanel .jbox { width:720px; max-width:calc(100vw - 32px); max-height:80vh; overflow:auto; background:var(--panel); border:1px solid var(--rail); border-radius:10px; box-shadow:0 18px 50px rgba(0,0,0,.35); padding:12px 16px 16px; }
-  #jobspanel .jhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
-  #jobspanel .jhead b { font-size:15px; }
+  #jobspanel, .tpanel { position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.25); display:flex; justify-content:center; align-items:flex-start; padding-top:8vh; }
+  #jobspanel .jbox, .tpanel .jbox { width:720px; max-width:calc(100vw - 32px); max-height:80vh; overflow:auto; background:var(--panel); border:1px solid var(--rail); border-radius:10px; box-shadow:0 18px 50px rgba(0,0,0,.35); padding:12px 16px 16px; }
+  #jobspanel .jhead, .tpanel .jhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  #jobspanel .jhead b, .tpanel .jhead b { font-size:15px; }
   .jrefresh { margin-bottom:6px; }
   .jmac { font-weight:700; margin:12px 0 4px; }
   .jrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-top:1px solid var(--rail); align-items:center; }
@@ -338,6 +339,8 @@
         <h4>Sidebar and page</h4><dl><div class="k"><dt>Click a space</dt><dd>Open a window there</dd></div><div class="k"><dt>Cmd-click or Shift-click</dt><dd>Select several spaces</dd></div><div class="k"><dt>Right-click or ⋯</dt><dd>Move to a category</dd></div><div class="k"><dt>Right-click a file</dt><dd>Choose the app to open it</dd></div><div class="k"><dt><kbd>Esc</kbd></dt><dd>Close a menu, end a selection, clear Find</dd></div><div class="k"><dt>Double-click the tray edge</dt><dd>Reset the tray height</dd></div></dl>
         <p class="note">Type <kbd>?</kbd> in an empty Claude Code prompt for its own list, and <code>/keybindings</code> to change it.</p>
       </div></div>
+      <button id="searchbtn" title="Search what you typed and what Claude wrote in every conversation on this Mac">Search</button>
+      <button id="totalsbtn" title="Tokens and estimated cost by day, across every conversation on this Mac">Totals</button>
       <button id="jobsbtn" title="Scheduled Claude jobs (claude -p) on this Mac and the others named in ~/.config/corral/job-hosts">Jobs</button>
       <button id="theme"></button>
       <button id="prompts" title="Show the last prompt you typed at the top of each window"></button>
@@ -361,6 +364,7 @@
 <script src="/usage.js"></script>
 <script src="/limits.js"></script>
 <script src="/jobs.js"></script>
+<script src="/tools.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

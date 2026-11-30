@@ -1,0 +1,30 @@
+/* Search, Usage totals, and Clean up (public/tools.js), on the Mac page and the phone. Both pages define
+   these color names: the Mac page through theme.css, the phone in its own style block. */
+.tnote { color:var(--muted); font-size:13px; margin:8px 0; }
+.tsection { font-weight:700; margin:16px 0 6px; }
+input.tsearch { width:100%; box-sizing:border-box; font:inherit; font-size:15px; padding:8px 10px; border-radius:8px; border:1px solid var(--rail); background:var(--raise); color:var(--text); }
+.tresult { border-top:1px solid var(--rail); padding:10px 0; }
+.tresult .ttitle { font-weight:600; overflow-wrap:anywhere; }
+.tresult .tmeta { color:var(--muted); font-size:12px; margin:2px 0 4px; overflow-wrap:anywhere; }
+.tresult .thit { margin:4px 0; font-size:13px; overflow-wrap:anywhere; }
+.tresult .thit.you { color:var(--lavender); }
+.tbtns { display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; }
+.tbtns button { font:inherit; font-size:13px; padding:4px 12px; border-radius:6px; border:1px solid var(--rail); background:var(--raise); color:var(--text); cursor:pointer; }
+.tbtns button:disabled { opacity:.5; cursor:default; }
+.tbtns button.danger { border-color:var(--blocked); }
+.ttiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:4px 0 8px; }
+.ttile { background:var(--raise); border-radius:8px; padding:10px 12px; min-width:0; }
+.ttile .tlabel { color:var(--muted); font-size:12px; }
+.ttile .tbig { font-size:24px; font-weight:700; font-variant-numeric:tabular-nums; }
+.ttile .tsmall { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+/* One row per day: the date, then the bar in a track of its own, then the amount. Text never sits on a bar. */
+.tchart { display:grid; gap:3px; }
+.tday { display:grid; grid-template-columns:7.5em minmax(0, 1fr) 4.5em; align-items:center; gap:8px; font-size:12px; }
+.tday .tdate { color:var(--muted); white-space:nowrap; }
+.tday .ttrack { height:12px; border-radius:3px; background:var(--raise); overflow:hidden; }
+.tday .tbar { height:100%; background:var(--fence); border-radius:3px; }
+.tday:last-child .tbar { background:var(--lavender); }
+.tval { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tprojects { display:grid; gap:2px; }
+.tproj { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:8px; font-size:13px; padding:3px 0; border-bottom:1px solid var(--rail); }
+.tproj .tname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

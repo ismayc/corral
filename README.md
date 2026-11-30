@@ -113,8 +113,8 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   the Mac's Corral page), or restore windows after a restart. Add it to
   your Home Screen and it opens like an app. Another computer on your tailnet
   gets the full desktop page.
-- **Scheduled Claude jobs.** **Jobs** (top bar on the Mac page, header on
-  the phone, or **Scheduled Claude jobs** in the palette) lists the launchd
+- **Scheduled Claude jobs.** **Jobs** (top bar on the Mac page, **More** in
+  the phone's header, or **Scheduled Claude jobs** in the palette) lists the launchd
   jobs whose program, or the script it names, runs `claude -p`. For each:
   its schedule, whether its last run worked, when its log last changed,
   **Log** (the last 80 lines of its output and error logs), and **Run now**,
@@ -142,6 +142,20 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   space's open window first). **Markdown** and **HTML** save it as a file:
   your prompts and Claude's replies with their times, without the tool calls.
   On the phone, the same list is under a window's ⋯ menu, with the save links.
+- **Search every conversation.** **Search** in the top bar (or **More** on
+  the phone, or the palette) finds words in what you typed and what Claude
+  wrote back, in every Claude Code conversation on this Mac, not only the open
+  ones. Each result names its folder, how many messages match, and the newest
+  matches. **Resume** opens it in its space's window, or in a new window in
+  its folder when the folder is not a herdr space. Corral keeps the text in
+  memory (about 11 MB for 20,000 messages); the first search after a start
+  waits a few seconds while it reads the transcripts.
+- **Usage totals.** **Totals** in the top bar (or **More** on the phone)
+  adds up tokens and the estimated cost at API prices for today, the last 7
+  days, and each of the last 14 days, across every conversation and subagent
+  on this Mac (scheduled `claude -p` runs too), and lists the projects that
+  cost most this week. A reply that a resumed conversation copied counts once.
+  With dollar amounts hidden, it shows tokens.
 - **Close a space** from the same menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".

@@ -5,6 +5,19 @@ in `package.json`.
 
 ## Unreleased
 
+- **Search every conversation.** **Search** on the Mac page and **More** on
+  the phone search your prompts and Claude's replies in every Claude Code
+  conversation on this Mac, with snippets and **Resume**. New:
+  `lib/transcripts.js`, an index read once (about 9 seconds for 3 GB of
+  transcripts, never blocking the server for more than 40 ms) and then only
+  from where it stopped; `GET /api/search` and `POST /api/search/resume`.
+- **Usage totals.** **Totals** on the Mac page and **More** on the phone show
+  tokens and the estimated cost by day for the last 14 days, today, the last
+  7 days, and the week's costliest projects, across every conversation and
+  subagent. Replies a resumed conversation copied (215 of 50,233 on
+  November 29, 2026) count once. New: `GET /api/totals`.
+- **The phone's Jobs button is now More**, a menu of Search, Usage totals,
+  and Scheduled Claude jobs.
 - **Early warnings for context and plan limits.** The phone's notifications
   and ntfy now also say when a conversation's context passes 160k tokens and
   when a plan limit (5-hour, weekly, or weekly Fable) reaches 80%. The context

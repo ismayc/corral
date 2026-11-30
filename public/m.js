@@ -1453,11 +1453,27 @@ async function disablePush() {
   toast('Notifications are off on this device.');
   renderNotify();
 }
-// Scheduled Claude jobs on each Mac (public/jobs.js), in a sheet.
-$('#jobsbtn').onclick = () => {
+// More: Search every conversation and Usage totals (public/tools.js), and scheduled Claude jobs on each Mac
+// (public/jobs.js), each in a sheet.
+function showJobs() {
   const box = h('div', { class: 'jobs' });
   sheet('Scheduled Claude jobs', box);
   window.CorralJobs.show(box, { toast });
+}
+function showSearch() {
+  const box = h('div', {});
+  sheet('Search every conversation', box);
+  window.CorralTools.search(box, { toast, onResumed: (x) => { closeSheet(); openById(x.id); } });
+}
+function showTotals() {
+  const box = h('div', {});
+  sheet('Usage totals', box);
+  window.CorralTools.totals(box, { cost: costOn });
+}
+$('#toolsbtn').onclick = () => {
+  const item = (label, fn) => h('button', { onclick: fn }, label);
+  sheet('More', h('div', { class: 'menu' }, item('Search every conversation', showSearch), item('Usage totals by day', showTotals),
+    item('Scheduled Claude jobs', showJobs)));
 };
 $('#bell').onclick = () => { $('#notify').hidden = false; $('#notifybody').replaceChildren(h('p', {}, 'Checking…')); renderNotify(); };
 $('#notifyx').onclick = () => { $('#notify').hidden = true; };

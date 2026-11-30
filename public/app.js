@@ -1543,6 +1543,8 @@ function commands(w) {
   add(costOn ? 'Hide dollar amounts' : 'Show dollar amounts', 'page', () => setCost(!costOn));
   add('Shortcuts', 'page', () => showKeys(true));
   add('Scheduled Claude jobs', 'page', openJobs);
+  add('Search every conversation', 'page', openSearch);
+  add('Usage totals by day', 'page', openTotals);
   return out;
 }
 // The words typed must each appear in the label; labels that start with what was typed come first.
@@ -1616,20 +1618,32 @@ function openPalette() {
   drawPalette();
   input.focus();
 }
-// Scheduled Claude jobs on each Mac (public/jobs.js), in a panel over the page. Esc or a click outside closes it.
-function openJobs() {
-  $('#jobspanel')?.remove();
+// A panel over the page with a title and a body that `fill` draws. Esc or a click outside closes it.
+function openPanel(id, title, fill) {
+  $(`#${id}`)?.remove();
   const panel = document.createElement('div');
-  panel.id = 'jobspanel';
-  panel.innerHTML = '<div class="jbox"><div class="jhead"><b>Scheduled Claude jobs</b><button class="jclose" title="Close (Esc)">&times;</button></div><div class="jbody"></div></div>';
+  panel.id = id;
+  panel.className = 'tpanel';
+  panel.innerHTML = '<div class="jbox"><div class="jhead"><b></b><button class="jclose" title="Close (Esc)">&times;</button></div><div class="jbody"></div></div>';
+  panel.querySelector('.jhead b').textContent = title;
   const close = () => panel.remove();
   panel.onmousedown = (e) => { if (e.target === panel) close(); };
   panel.querySelector('.jclose').onclick = close;
   panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   document.body.append(panel);
   panel.querySelector('.jclose').focus();
-  window.CorralJobs.show(panel.querySelector('.jbody'), { toast });
+  fill(panel.querySelector('.jbody'), close);
+  return panel;
 }
+// Scheduled Claude jobs on each Mac (public/jobs.js).
+const openJobs = () => openPanel('jobspanel', 'Scheduled Claude jobs', (body) => window.CorralJobs.show(body, { toast }));
+// Search every conversation, and Usage totals (public/tools.js). A resumed conversation opens its window here.
+const openSearch = () => openPanel('searchpanel', 'Search every conversation', (body, close) => window.CorralTools.search(body, {
+  toast, onResumed: (x) => { close(); attach(x); },
+}));
+const openTotals = () => openPanel('totalspanel', 'Usage totals', (body) => window.CorralTools.totals(body, { cost: costOn }));
+$('#searchbtn').onclick = openSearch;
+$('#totalsbtn').onclick = openTotals;
 $('#jobsbtn').onclick = openJobs;
 
 // Past conversations from the palette: the same panel the space menu shows, near the top of the page.

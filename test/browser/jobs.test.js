@@ -136,9 +136,11 @@ test('the palette opens the Jobs panel', async () => {
   assert.ok(p.$('#jobspanel .jrow'));
 });
 
-test('the phone\'s Jobs button opens the same list in a sheet', async () => {
+test('the phone\'s More menu opens the same list in a sheet', async () => {
   const p = await m.phone([], { routes: { 'GET /api/jobs': LIST } });
-  p.$('#jobsbtn').click();
+  p.$('#toolsbtn').click();
+  assert.equal(p.sheetTitle(), 'More');
+  p.button('Scheduled Claude jobs').click();
   await m.settle();
   assert.equal(p.sheetTitle(), 'Scheduled Claude jobs');
   assert.equal(p.$$('#gen .jrow').length, 5);
