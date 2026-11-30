@@ -984,7 +984,7 @@ function arrange() {
   drawn = { q, order: orderKey(openSpaces) };
   const rest = shown.filter((s) => !openSpaces.includes(s) && !todo.includes(s) && !later.includes(s));
   rows.forEach((wrap) => wrap.remove());
-  box.querySelectorAll('.sec, .note').forEach((n) => n.remove());
+  box.querySelectorAll(':scope > .sec, :scope > .note').forEach((n) => n.remove());
   // A heading over a list folds it: a click hides or shows the spaces under it. A search shows every list.
   const sec = (key, t, list) => {
     const h = document.createElement('div');
@@ -1010,6 +1010,7 @@ function arrange() {
   const compacted = openSpaces.filter((s) => !marked(s) && isCompacted(s)), cleared = openSpaces.filter(isCleared);
   if (working.length) sec('open', `Open windows (${working.length})`, working);
   if (compacted.length) sec('compacted', `Auto-compacted windows (${compacted.length})`, compacted);
+  box.append(inactiveBox); // Inactive projects (and new repos) sit under the windows in use, above the rest
   if (cleared.length) sec('parked', `Parked windows (${cleared.length})`, cleared);
   if (later.length) {
     sec('later', `Later (${later.length})`, []);
@@ -1072,7 +1073,7 @@ function renderBulk() {
 
 function buildRows() {
   rows.clear();
-  $('#spaces').textContent = '';
+  $('#spaces').replaceChildren(inactiveBox);
   for (const s of spaces) {
     const wrap = document.createElement('div');
     rows.set(s.id, wrap);
@@ -1191,7 +1192,7 @@ async function loadSpaces(auto) {
     return loadProjects(); // picks up a repo made since the last check
   }
   spaces = r.spaces;
-  if (!r.available) { $('#spaces').textContent = `herdr not reachable: ${r.error}`; return loadProjects(); }
+  if (!r.available) { $('#spaces').replaceChildren(`herdr not reachable: ${r.error}`, inactiveBox); return loadProjects(); }
   const added = known && cats.categories.length ? spaces.filter((s) => !known.has(s.id) && catOf(s) === null) : [];
   known = new Set(spaces.map((s) => s.id));
   for (const s of added) fresh.add(s.id);
@@ -1207,6 +1208,8 @@ let projects = [];
 let newRepos = [];
 let reposDir = '';
 let inactiveOpen = load('corral.inactiveOpen', true);
+// The list lives inside #spaces, under Auto-compacted windows; redraws of #spaces put this same box back.
+const inactiveBox = $('#inactive');
 async function loadProjects() {
   try { ({ projects, newRepos = [], reposDir } = await api('/api/projects')); } catch { projects = []; newRepos = []; }
   renderInactive();
@@ -1334,7 +1337,7 @@ function ago(ms) {
 }
 
 function renderInactive() {
-  const box = $('#inactive');
+  const box = inactiveBox;
   box.textContent = '';
   renderNewRepos(box);
   const q = $('#filter').value.toLowerCase();

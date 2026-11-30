@@ -256,7 +256,8 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Inactive projects.** Corral remembers every project folder it has seen. If
   a herdr space disappears (closed from its menu, or by closing its only
   pane), the project shows under "Inactive projects" with a Reopen button and
-  a × that forgets it.
+  a × that forgets it. The list sits in the sidebar under "Auto-compacted
+  windows", above "Parked windows" and the categories.
 
 ## Requirements
 

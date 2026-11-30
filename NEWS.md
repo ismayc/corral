@@ -5,6 +5,8 @@ in `package.json`.
 
 ## Unreleased
 
+- **Inactive projects moved.** On the Mac page the list now sits under
+  Auto-compacted windows, above Parked windows and the categories.
 - **Close until a date.** Close a Claude space now and have it come back
   at a set day and time (08:00 by default), with the same conversation
   resumed and a notice that quotes Claude's last reply. On the Mac page it

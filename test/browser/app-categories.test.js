@@ -20,7 +20,7 @@ test('spaces are grouped under their categories, with collapsed groups closed', 
   const p = await page();
   assert.deepEqual(p.secs(), ['▾ Work 1', '▸ Play 1', '▾ Uncategorized 2']);
   assert.deepEqual(p.rowNames(), ['a', 'c', 'd']);
-  const kids = [...p.$('#spaces').children].map((n) => (n.classList.contains('sec') ? n.querySelector('.cn').textContent : n.querySelector('.name').textContent));
+  const kids = [...p.$('#spaces').children].filter((n) => n.id !== 'inactive').map((n) => (n.classList.contains('sec') ? n.querySelector('.cn').textContent : n.querySelector('.name').textContent));
   assert.deepEqual(kids, ['Work', 'a', 'Play', 'Uncategorized', 'c', 'd']);
 });
 

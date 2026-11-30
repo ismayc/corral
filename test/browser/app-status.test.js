@@ -581,3 +581,24 @@ test('a prompt list that cannot load says why, or just that it could not', async
   await flush();
   assert.equal(p.toast(), 'Could not list the prompts.');
 });
+
+test('Inactive projects sit under Auto-compacted windows, above Parked windows, and stay there across redraws', async () => {
+  const now = { sessions: [status('a', { claude: { status: 'idle', since: 9000, cleared: true } }), status('b', { claude: { status: 'idle', since: 1000 } }),
+    status('c', { claude: { status: 'idle', since: 3000, compacted: true } })] };
+  const p = await start({ routes: {
+    'GET /api/herdr': { available: true, spaces: [space('a'), space('b'), space('c')] },
+    'GET /api/sessions': { sessions: [session('a'), session('b'), session('c')] },
+    'GET /api/overview': () => now,
+    'GET /api/projects': { projects: [{ root: '/Users/me/old/z', label: 'z', open: false, exists: true, lastSeen: Date.now() }] },
+  } });
+  const poll = async () => { p.tick(3000); await flush(); };
+  await poll();
+  const order = () => p.secs().map((t) => t.replace(/^[▾▸] /, '').replace(/ \(\d+\)$/, ''));
+  assert.deepEqual(order(), ['Open windows', 'Auto-compacted windows', 'Inactive projects', 'Parked windows']);
+  // herdr gone: the message shows, and the inactive projects stay under it.
+  p.api.routes['GET /api/herdr'] = { available: false, error: 'down' };
+  p.$('#refresh').click();
+  await flush();
+  assert.equal(p.$('#spaces').firstChild.textContent, 'herdr not reachable: down');
+  assert.equal(p.$('#spaces #inactive .proj .name').textContent, 'z');
+});
