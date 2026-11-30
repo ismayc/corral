@@ -329,9 +329,12 @@ network between your own devices.
   edits, Plan mode, Auto mode, and so on). The **⋯** button opens the window's
   menu: Last reply, Next mode (Shift-Tab), mute its notifications, Rename,
   and Close (after asking).
-- **Read the last reply.** Press and hold a card, or use Last reply in its
+- **Read the last reply.** Tap a card's summary, or use Last reply in its
   menu, to read what Claude last said, taken from Claude Code's own
   transcript, without opening the window.
+- **Hide a card's details.** Press and hold a Claude card to hide its "Last
+  sent" line and its summary; hold it again to show them. The phone keeps
+  the choice for each window.
 - **Copy a `! command`.** In Chat, tap a code span or code block that starts
   with `! ` to copy all of it. In Terminal, tap a line with a `! ` command.
   iOS can refuse a copy made by pressing and holding, so if you hold one, a

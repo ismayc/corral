@@ -431,7 +431,16 @@ function summaryBlock(w) {
     onclick: (e) => { e.stopPropagation(); if (!e.target.closest('a')) showLastReply(w); } }, markdown(text));
 }
 
-// Press and hold a card to read Claude's last reply without opening the window.
+// Press and hold a Claude card to hide its "Last sent" line and summary, and again to show them. The choice is
+// kept on this phone for each window. The last reply is still in the ⋯ menu.
+let briefIds = new Set([].concat(load('corral.m.brief', [])));
+const isBrief = (w) => briefIds.has(w.id);
+function toggleBrief(w) {
+  if (briefIds.has(w.id)) briefIds.delete(w.id); else briefIds.add(w.id);
+  store('corral.m.brief', [...briefIds]);
+  renderList();
+  toast(isBrief(w) ? `Last sent and summary hidden on ${w.label}. Hold the card again to show them.` : `Last sent and summary shown on ${w.label}.`);
+}
 let pressTimer = null, pressStart = null, pressedAt = 0;
 const longPressed = () => Date.now() - pressedAt < 700;
 $('#list').addEventListener('pointerdown', (e) => {
@@ -443,7 +452,7 @@ $('#list').addEventListener('pointerdown', (e) => {
     const w = windows.find((x) => x.id === card.dataset.id);
     if (!w?.claude) return;
     pressedAt = Date.now();
-    showLastReply(w);
+    toggleBrief(w);
   }, 550);
 });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('#list').addEventListener(ev, () => clearTimeout(pressTimer));
@@ -529,9 +538,9 @@ function renderList() {
         h('span', { class: `pill ${st.cls}` }, busy && w.claude.since ? `${st.text} · ${took(w.claude.since)}` : st.text),
         h('button', { class: 'more', 'aria-label': `More for ${w.label}`, onclick: (e) => { stop(e); windowMenu(w); } }, '⋯')),
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
-      sentLine(w),
+      isBrief(w) ? null : sentLine(w),
       tags.length ? h('div', { class: 'tags' }, ...tags) : null,
-      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : summaryBlock(w)));
+      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : isBrief(w) ? null : summaryBlock(w)));
   }
   const spacer = h('div', { 'aria-hidden': 'true' });
   const keep = list.scrollTop; // the list redraws every few seconds; stay where the reader is

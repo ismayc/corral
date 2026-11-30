@@ -326,22 +326,43 @@ test('Enter on a focused card opens its window, other keys and inner targets do 
   assert.equal(p.text('#ttitle'), 'a');
 });
 
-test('pressing and holding a Claude card shows its last reply instead of opening it', async () => {
-  const p = await phone([win('a', { claude: claude('idle') })], { routes: { 'GET /api/sessions/a/last': { text: 'All done.' } } });
-  const card = p.card('a');
-  fire(card, 'pointerdown', { clientX: 10, clientY: 10 });
-  fire(card, 'pointermove', { clientX: 14, clientY: 13 });
-  await new Promise((r) => setTimeout(r, 600));
-  await settle();
-  assert.equal(p.sheetTitle(), 'a: last reply');
-  assert.equal(p.text('#genbody .reply'), 'All done.');
-  fire(card, 'pointerup');
-  card.click();
+test('pressing and holding a Claude card hides its last sent line and summary, and again shows them', async () => {
+  const c = () => claude('idle', { lastPrompt: 'fix it', summary: { done: 'Fixed.', next: null } });
+  const p = await phone([win('a', { claude: c() }), win('b', { claude: c() })]);
+  const hold = async (id) => {
+    const card = p.card(id);
+    fire(card, 'pointerdown', { clientX: 10, clientY: 10 });
+    fire(card, 'pointermove', { clientX: 14, clientY: 13 });
+    await new Promise((r) => setTimeout(r, 600));
+    await settle();
+    fire(card, 'pointerup');
+    card.click();
+  };
+  await hold('a');
   assert.equal(p.$('#termview').hidden, true);
+  assert.equal(p.sheetTitle(), null);
+  assert.equal(p.card('a').querySelector('.sent'), null);
+  assert.equal(p.card('a').querySelector('.summary'), null);
+  assert.ok(p.card('b').querySelector('.sent'));
+  assert.ok(p.card('b').querySelector('.summary'));
+  assert.equal(p.toast(), 'Last sent and summary hidden on a. Hold the card again to show them.');
+  assert.deepEqual(JSON.parse(p.window.localStorage.getItem('corral.m.brief')), ['a']);
+  await hold('a');
+  assert.ok(p.card('a').querySelector('.sent'));
+  assert.ok(p.card('a').querySelector('.summary'));
+  assert.equal(p.toast(), 'Last sent and summary shown on a.');
+  assert.deepEqual(JSON.parse(p.window.localStorage.getItem('corral.m.brief')), []);
+});
+
+test('a card hidden on this phone stays hidden after a reload, and its prompt still shows', async () => {
+  const p = await phone([win('a', { claude: claude('waiting', { waitingFor: 'permission prompt', lastPrompt: 'x' }),
+    prompt: { key: 'k', text: 'Bash(ls)', options: [{ n: '1', label: 'Yes' }] } })], { storage: { 'corral.m.brief': ['a'] } });
+  assert.equal(p.card('a').querySelector('.sent'), null);
+  assert.ok(p.card('a').querySelector('.ask'));
 });
 
 test('moving, lifting, or leaving cancels a press, and shells and buttons have no press', async () => {
-  const p = await phone([win('a', { claude: claude('busy') }), win('sh')], { routes: { 'GET /api/sessions/a/last': { text: 'x' } } });
+  const p = await phone([win('a', { claude: claude('busy') }), win('sh')]);
   const card = p.card('a');
   fire(card, 'pointerdown', { clientX: 10, clientY: 10 });
   fire(card, 'pointermove', { clientX: 30, clientY: 10 });
@@ -354,7 +375,7 @@ test('moving, lifting, or leaving cancels a press, and shells and buttons have n
     fire(card, ev);
   }
   await new Promise((r) => setTimeout(r, 600));
-  assert.equal(p.api.called('GET', '/api/sessions/a/last').length, 0);
+  assert.equal(p.window.localStorage.getItem('corral.m.brief'), null);
   assert.equal(p.sheetTitle(), null);
 });
 

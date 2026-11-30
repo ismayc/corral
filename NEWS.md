@@ -16,6 +16,12 @@ in `package.json`.
   list shows the last message you sent in it, cut at two lines, with the time
   you sent it and how long ago ("Last sent 5:00 PM · 12m ago"). The ··· menu's
   **Hide my last prompt** hides it here too.
+- **Hold a card to hide its details.** On the phone's home list, a press and
+  hold on a Claude window's card hides its "Last sent" line and its summary;
+  a second hold shows them again. The phone keeps the choice for each
+  window. A permission prompt or a question still shows. The hold no longer
+  opens the last reply: use the ··· menu's **Last reply** or a tap on the
+  summary.
 - **Plan usage limits outside the windows.** The Mac page's sidebar (under
   the logo) and the phone's home header show the 5-hour limit, the weekly
   limit, and the weekly Fable limit, each with the time to its reset, in
