@@ -327,6 +327,25 @@ For this to happen with no one at the Mac:
 - **A MacBook** cannot restart after power loss until it has power again,
   and may need its lid opened or power button pressed to start.
 
+### Hear when Corral stops
+
+```sh
+scripts/install-health.sh
+```
+
+This installs a LaunchAgent that runs `scripts/corral-health.js` every 5
+minutes. Each run asks Corral's `/api/health`. When Corral answered at some
+point since the Mac started and then fails two checks in a row (about 10
+minutes), one notice goes out: a macOS notification, a push to each phone
+that turned on notifications, and ntfy when it is on. One more says when
+Corral answers again. It runs on the Mac itself, not on another machine,
+because launchd does not run it while the Mac sleeps: a closed lid is never
+reported as an outage. A Mac that just started, with Corral not opened yet,
+is not one either. It keeps its state in `~/.local/share/corral/health.json`
+and logs each notice to `~/.local/share/corral/health.log`. Remove it with
+`launchctl bootout gui/$(id -u)/com.github.ismayc.corral-health` and delete
+`~/Library/LaunchAgents/com.github.ismayc.corral-health.plist`.
+
 ## Remote control from your phone, with Tailscale
 
 <p align="center">
@@ -670,6 +689,9 @@ about who can reach it:
 - On a Mac running `scripts/corral-watch.js`: `~/.local/share/corral/watch.json`
   (the Corral Mac's network address, for Wake-on-LAN) and
   `~/.local/share/corral/watch.log`.
+- With `scripts/install-health.sh`: `~/.local/share/corral/health.json` (the
+  health check's count of failed checks and when Corral last answered) and
+  `~/.local/share/corral/health.log`.
 - `~/.local/share/corral/quick-replies.json`: the phone page's quick replies,
   shared by every device. Each device also keeps a copy in its browser
   storage to show them at once.

@@ -5,6 +5,17 @@ in `package.json`.
 
 ## Unreleased
 
+- **Hear when Corral stops.** `scripts/install-health.sh` installs a
+  LaunchAgent that runs `scripts/corral-health.js` every 5 minutes against
+  the new `GET /api/health`. When Corral ran since the Mac started and then
+  fails two checks in a row, it sends one notice (macOS, Web Push, and
+  ntfy), and one more when Corral is back. It runs on the Mac itself, so
+  sleep is never an outage. The push code moved to `lib/webpush.js`, which
+  the script shares with the server.
+- **Clean up reads use from prompts and status, not file times.** Claude
+  Code appends bookkeeping lines to an idle transcript, so a window idle for
+  79 hours had looked used 37 minutes before.
+
 - **Clean up windows.** **Clean up** on the Mac page and in the phone's
   **More** menu lists windows not used for 1, 3, 7, or 14 days, with their
   context size, **Park (/clear)**, and **Close…**. New: `GET /api/cleanup`

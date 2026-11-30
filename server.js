@@ -26,6 +26,7 @@ const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
 const transcriptsLib = require('./lib/transcripts');
 const pauseLib = require('./lib/pause');
+const webpush = require('./lib/webpush');
 const { summarize } = require('./lib/summary');
 
 const HOST = '127.0.0.1';
@@ -1012,19 +1013,19 @@ async function resumeFound(id) {
   return { status: 201, ...publicSession(w) };
 }
 
-// Windows by when each was last used, oldest first, for Clean up. A Claude window counts as used when its
-// transcript or its Claude Code status last changed (tmux activity is no use there: an idle Claude Code
-// redraws its screen, which keeps that time fresh); a shell, when tmux last saw output. With each, its
-// context in tokens, so a long conversation sitting unused is easy to spot.
+// Windows by when each was last used, oldest first, for Clean up. A Claude window counts as used when you last
+// sent it a prompt or its Claude Code status last changed. Neither tmux activity (an idle Claude Code redraws
+// its screen) nor the transcript's change time (Claude Code appends bookkeeping lines such as
+// "artifact-autoreact-ledger" to an idle conversation; seen November 29, 2026 on one idle for 79 hours) shows
+// use. A shell counts from when tmux last saw output, which a Corral restart refreshes for every window. With
+// each, its context in tokens, so a long conversation sitting unused is easy to spot.
 function windowAges() {
   return overview({ screens: false }).filter((w) => !w.exited).map((w) => {
     let last = w.activity || w.created || 0;
     let used = null;
     if (w.claude) {
       const c = { sessionId: w.claude.sessionId };
-      let changed = 0;
-      try { changed = fs.statSync(transcriptFile(c)).mtimeMs; } catch {}
-      last = Math.max(changed, w.claude.since || 0, w.created || 0);
+      last = Math.max(lastSent(c)?.at || 0, w.claude.since || 0, w.created || 0);
       used = windowUsage(c)?.context?.used ?? null;
     }
     return { id: w.id, label: w.label, space: w.space, cwd: w.cwd, claude: Boolean(w.claude), status: w.claude?.status || null, last, used };
@@ -1478,7 +1479,7 @@ function locateFile(name, size, modified) {
 // so Apple's push service carries it without being able to read it. Keys and subscriptions stay in push.json.
 const crypto = require('crypto');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
-const b64u = (buf) => Buffer.from(buf).toString('base64url');
+const { b64u } = require('./lib/webpush');
 let push = null; // {publicKey, privateKey (JWK), subs: [{endpoint, keys, ua, added}], prefs: {turn, permission, away}}
 function loadPush() {
   push = readJsonFile(PUSH_FILE);
@@ -1495,48 +1496,10 @@ function loadPush() {
 }
 function savePush() { try { writeJson(PUSH_FILE, push); } catch (e) { console.error('push save failed:', e.message); } }
 
-function vapidHeader(endpoint) {
-  const aud = new URL(endpoint).origin;
-  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
-  const claims = b64u(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://github.com/ismayc/corral' }));
-  const key = crypto.createPrivateKey({ key: push.privateKey, format: 'jwk' });
-  const sig = crypto.sign('sha256', Buffer.from(`${head}.${claims}`), { key, dsaEncoding: 'ieee-p1363' });
-  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${push.publicKey}`;
-}
-
-// aes128gcm content encoding for one subscription (RFC 8291 section 3 and RFC 8188).
-function encryptPush(sub, payload) {
-  const uaPublic = Buffer.from(sub.keys.p256dh, 'base64url');
-  const authSecret = Buffer.from(sub.keys.auth, 'base64url');
-  const ecdh = crypto.createECDH('prime256v1');
-  const asPublic = ecdh.generateKeys();
-  const shared = ecdh.computeSecret(uaPublic);
-  const ikm = Buffer.from(crypto.hkdfSync('sha256', shared, authSecret, Buffer.concat([Buffer.from('WebPush: info\0'), uaPublic, asPublic]), 32));
-  const salt = crypto.randomBytes(16);
-  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
-  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
-  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
-  const body = Buffer.concat([cipher.update(Buffer.concat([Buffer.from(payload), Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
-  const header = Buffer.alloc(21);
-  salt.copy(header, 0);
-  header.writeUInt32BE(4096, 16);
-  header[20] = asPublic.length;
-  return Buffer.concat([header, asPublic, body]);
-}
-
-async function sendPush(sub, message) {
-  try {
-    const r = await fetch(sub.endpoint, {
-      method: 'POST',
-      headers: { Authorization: vapidHeader(sub.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '3600', Urgency: 'high' },
-      body: encryptPush(sub, JSON.stringify(message)),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (r.status === 404 || r.status === 410) return 'gone'; // the phone dropped this subscription
-    if (!r.ok) console.error(`push to ${new URL(sub.endpoint).host} failed: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
-    return r.ok ? 'ok' : 'failed';
-  } catch (e) { console.error('push failed:', e.message); return 'failed'; }
-}
+// The sending itself is in lib/webpush.js, which scripts/corral-health.js shares.
+const vapidHeader = (endpoint) => webpush.vapidHeader(push, endpoint);
+const { encryptPush } = webpush;
+const sendPush = (sub, message) => webpush.sendPush(push, sub, message);
 
 async function pushAll(message) {
   if (!push.subs.length) return [];
@@ -2340,6 +2303,10 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/totals' && req.method === 'GET') {
     await convIndex.refresh();
     return send(res, 200, convIndex.totals());
+  }
+  // For scripts/corral-health.js: the server answers, with how long it has run and how many windows it has.
+  if (url.pathname === '/api/health' && req.method === 'GET') {
+    return send(res, 200, { ok: true, version: pageVersion(), uptime: Math.round(process.uptime()), windows: [...sessions.values()].filter((x) => !x.exited).length });
   }
   if (url.pathname === '/api/version' && req.method === 'GET') return send(res, 200, { version: pageVersion() });
   if (url.pathname === '/api/hub' && req.method === 'GET') return send(res, 200, { url: urlFile(HUB_FILE), watch: urlFile(WATCH_FILE) });
