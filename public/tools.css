@@ -28,3 +28,7 @@ input.tsearch { width:100%; box-sizing:border-box; font:inherit; font-size:15px;
 .tprojects { display:grid; gap:2px; }
 .tproj { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:8px; font-size:13px; padding:3px 0; border-bottom:1px solid var(--rail); }
 .tproj .tname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tuntil { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+.tuntil input { font:inherit; font-size:16px; padding:8px 10px; border-radius:8px; border:1px solid var(--rail); background:var(--raise); color:var(--text); color-scheme:dark light; }
+.tbtns button.primary { background:var(--fence); border-color:var(--fence); color:#fff; font-weight:600; }
+.tnote.terr { color:var(--blocked); }

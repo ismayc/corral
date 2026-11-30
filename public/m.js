@@ -317,6 +317,7 @@ function windowMenu(w) {
     claude && w.claude.status !== 'waiting' ? item(`Next mode${w.claude.mode ? ` (now ${modeName(w.claude.mode)})` : ''}`, () => { closeSheet(); cardKey(w, 'mode'); }) : null,
     w.cwd ? item(isTodoWin(w) ? 'Remove from TO-DO' : 'Add to TO-DO', () => toggleMark(w, 'todo')) : null,
     w.cwd ? item(markOf(w) === 'later' ? 'Remove from Later' : 'Add to Later', () => toggleMark(w, 'later')) : null,
+    claude ? item('Close until a date…', () => untilSheet(w)) : null,
     item(w.muted ? 'Notify me about this window again' : 'Mute notifications for this window', () => setMuted(w, !w.muted)),
     item('Rename', () => renameSheet(w)),
     item('Close the window', () => closeSheetFor(w), 'danger')));
@@ -1490,10 +1491,22 @@ function showCleanup() {
   sheet('Clean up windows', box);
   window.CorralTools.cleanup(box, { toast, onChange: refresh });
 }
+// Close until a date (public/tools.js): from a window's menu, and the list of closed ones under More.
+function untilSheet(w) {
+  const box = h('div', {});
+  sheet(`Close ${w.label} until…`, box);
+  window.CorralTools.closeUntil(box, { label: w.label, space: Boolean(w.space), target: { window: w.id }, toast,
+    onDone: () => { closeSheet(); refresh(); } });
+}
+function showClosed() {
+  const box = h('div', {});
+  sheet('Closed until a date', box);
+  window.CorralTools.closedList(box, { toast, onOpened: refresh });
+}
 $('#toolsbtn').onclick = () => {
   const item = (label, fn) => h('button', { onclick: fn }, label);
   sheet('More', h('div', { class: 'menu' }, item('Search every conversation', showSearch), item('Usage totals by day', showTotals),
-    item('Clean up windows', showCleanup), item('Scheduled Claude jobs', showJobs)));
+    item('Clean up windows', showCleanup), item('Closed until a date', showClosed), item('Scheduled Claude jobs', showJobs)));
 };
 $('#bell').onclick = () => { $('#notify').hidden = false; $('#notifybody').replaceChildren(h('p', {}, 'Checking…')); renderNotify(); };
 $('#notifyx').onclick = () => { $('#notify').hidden = true; };

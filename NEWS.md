@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Close until a date.** Close a Claude space now and have it come back
+  at a set day and time (08:00 by default), with the same conversation
+  resumed and a notice that quotes Claude's last reply. On the Mac page it
+  is in a space's menu, and on the phone in a Claude window's ⋯ menu.
+  **Spaces closed until a date** (palette, or More on the phone) lists
+  them with Open now and Forget.
 - **Phone search stays above the keyboard.** The "Start something" sheet
   and "Search every conversation" now open tall, with the search box near
   the top of the screen, and every phone sheet fits the part of the screen

@@ -195,5 +195,67 @@ window.CorralTools = (() => {
     return row;
   }
 
-  return { search, totals, cleanup, ago, tokens, money, dayName };
+  // ---- Close until a date ----
+  // A day and a time (08:00 unless changed); Corral closes the window, or its whole space, now and opens it
+  // again then, resuming the same Claude conversation, with a notice that quotes Claude's last reply.
+  // `target` is { window } or { space }.
+  const pad = (n) => String(n).padStart(2, '0');
+  const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const when = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function closeUntil(box, opts) {
+    const tomorrow = new Date(Date.now() + 86400000);
+    const day = Object.assign(el('input'), { type: 'date', value: dayOf(tomorrow), min: dayOf(tomorrow) });
+    const time = Object.assign(el('input'), { type: 'time', value: '08:00' });
+    day.setAttribute('aria-label', 'Day to open it again');
+    time.setAttribute('aria-label', 'Time to open it again');
+    const note = el('p', 'tnote', `Closes ${opts.label} now${opts.space ? ', with its space' : ''}. At that time Corral opens it again with the same Claude conversation and sends you a notice with Claude's last reply.`);
+    const go = button('Close until then', async () => {
+      const at = new Date(`${day.value}T${time.value || '08:00'}`).getTime();
+      if (!Number.isFinite(at)) { note.textContent = 'Pick a day.'; return; }
+      go.disabled = true;
+      let r;
+      try { r = await post('/api/until', { ...opts.target, at }); } catch (e) { go.disabled = false; note.textContent = `Could not close it: ${e.message}.`; return; }
+      opts.toast?.(`Closed ${r.label} until ${when(r.at)}.`);
+      opts.onDone?.(r);
+    }, 'primary');
+    const row = el('div', 'tuntil');
+    row.append(day, time);
+    box.replaceChildren(note, row, el('div', 'tbtns'));
+    box.lastChild.append(go, ...(opts.onCancel ? [button('Cancel', opts.onCancel)] : []));
+    return { day, time, go, note };
+  }
+
+  // The windows closed until a date, soonest first, each with Open now and Forget (stays closed, no reopen).
+  async function closedList(box, opts = {}) {
+    box.replaceChildren(el('p', 'tnote', 'Loading…'));
+    let r;
+    try { r = await get('/api/until'); } catch (e) { box.replaceChildren(el('p', 'tnote', `Could not list them: ${e.message}`)); return null; }
+    if (!r.items.length) { box.replaceChildren(el('p', 'tnote', 'No window is closed until a date. Use "Close until a date" in a window\'s menu.')); return r; }
+    box.replaceChildren(...r.items.map((x) => {
+      const row = el('div', 'tresult');
+      row.append(el('div', 'ttitle', x.label), el('div', 'tmeta', `opens ${when(x.at)} · ${home(x.root)}`));
+      if (x.note) row.append(el('div', 'tnote', x.note));
+      if (x.error) row.append(el('div', 'tnote terr', `Could not open it (${x.tries} ${x.tries === 1 ? 'try' : 'tries'}): ${x.error}`));
+      const btns = el('div', 'tbtns');
+      const open = button('Open now', async () => {
+        open.disabled = true;
+        let o;
+        try { o = await post('/api/until/open', { id: x.id }); } catch (e) { open.disabled = false; return opts.toast?.(`Could not open it: ${e.message}`); }
+        opts.toast?.(`Opened ${x.label}.`);
+        opts.onOpened?.(o);
+        closedList(box, opts);
+      });
+      const forget = button('Forget', async () => {
+        if (forget.dataset.sure !== '1') { forget.dataset.sure = '1'; forget.textContent = 'Forget: it stays closed. Sure?'; forget.classList.add('danger'); return; }
+        try { await post('/api/until/forget', { id: x.id }); } catch (e) { return opts.toast?.(`Could not forget it: ${e.message}`); }
+        closedList(box, opts);
+      });
+      btns.append(open, forget);
+      row.append(btns);
+      return row;
+    }));
+    return r;
+  }
+
+  return { search, totals, cleanup, closeUntil, closedList, ago, tokens, money, dayName };
 })();

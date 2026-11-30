@@ -715,6 +715,10 @@ function catMenu(list, anchor) {
     past.textContent = 'Past conversations…';
     past.onclick = (e) => { e.stopPropagation(); historyPanel(m, list[0]); };
     m.append(past);
+    const later = document.createElement('button');
+    later.textContent = 'Close until a date…';
+    later.onclick = (e) => { e.stopPropagation(); untilAsk(m, list[0]); };
+    m.append(later);
     const b = document.createElement('button');
     b.className = 'danger';
     b.textContent = 'Close space…';
@@ -753,6 +757,17 @@ function closeSpaceAsk(m, s) {
   };
   m.appendChild(Object.assign(document.createElement('button'), { textContent: 'Keep it', onclick: closeMenu }));
   yes.focus();
+}
+
+// The space menu turns into a day and a time to close the space until (public/tools.js). The server refuses a
+// space with no Claude window, and says why.
+function untilAsk(m, s) {
+  m.replaceChildren();
+  m.classList.add('histmenu');
+  m.appendChild(Object.assign(document.createElement('div'), { className: 'mhead', textContent: `Close ${s.label} until…` }));
+  const box = m.appendChild(document.createElement('div'));
+  window.CorralTools.closeUntil(box, { label: s.label, space: true, target: { space: s.id }, toast, onCancel: closeMenu,
+    onDone: () => { closeMenu(); loadSpaces(); } });
 }
 
 // The space menu turns into the list of the project's past Claude Code conversations, newest first. Each can
@@ -1600,6 +1615,7 @@ function commands(w) {
   add('Search every conversation', 'page', openSearch);
   add('Usage totals by day', 'page', openTotals);
   add('Clean up windows not used for days', 'page', openCleanup);
+  add('Spaces closed until a date', 'page', openClosed);
   return out;
 }
 // The words typed must each appear in the label; labels that start with what was typed come first.
@@ -1699,6 +1715,10 @@ const openSearch = () => openPanel('searchpanel', 'Search every conversation', (
 const openTotals = () => openPanel('totalspanel', 'Usage totals', (body) => window.CorralTools.totals(body, { cost: costOn }));
 // Clean up: windows not used for days. A closed window leaves the page when the next poll sees it gone.
 const openCleanup = () => openPanel('cleanpanel', 'Clean up windows', (body) => window.CorralTools.cleanup(body, { toast }));
+// Spaces closed until a date; Open now attaches the reopened window here.
+const openClosed = () => openPanel('closedpanel', 'Spaces closed until a date', (body) => window.CorralTools.closedList(body, {
+  toast, onOpened: (x) => { attach(x); loadSpaces(); },
+}));
 $('#cleanbtn').onclick = openCleanup;
 $('#searchbtn').onclick = openSearch;
 $('#totalsbtn').onclick = openTotals;

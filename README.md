@@ -164,6 +164,17 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   (/clear)** types `/clear` into it, only while Claude is idle with nothing
   typed. **Close…** asks once more, then ends the window; its conversation
   stays on disk, where Search finds it.
+- **Close until a date.** A space's menu on the Mac page, or a Claude
+  window's ⋯ menu on the phone, has **Close until a date…**: pick a day and
+  a time (08:00 unless changed). Corral closes the space (or the window,
+  when it has no space) now. At that time it makes the space again, resumes
+  the same conversation in it with `claude --resume`, and sends a notice
+  that quotes the first paragraph of Claude's last reply. Corral checks
+  once a minute, and soon after it starts, so a time that passed while it
+  was down opens then. **Spaces closed until a date** (palette, or **More**
+  on the phone) lists them with **Open now** and **Forget** (it stays
+  closed). They are kept in `until.json` in Corral's data folder; one that
+  fails to open 5 times shows its error and waits for **Open now**.
 - **Paused work.** A space whose project has a note from `/pause` (in
   `~/.claude/pause-state/`) shows ⏸ beside its name; hover for when it was
   saved and its task. A click opens a menu: **Resume with /restart** opens

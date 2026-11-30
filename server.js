@@ -21,6 +21,7 @@ const usage = require('./lib/usage');
 const limits = require('./lib/limits');
 const history = require('./lib/history');
 const queueLib = require('./lib/queue');
+const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
@@ -1016,6 +1017,58 @@ async function resumeFound(id) {
   if (s) return resumeConversation(s.id, s.root, id);
   const w = createSession(e.cwd, path.basename(e.cwd), null, null, id, null);
   return { status: 201, ...publicSession(w) };
+}
+
+// Close until a date (lib/until.js): closes a Claude window now, its whole herdr space when it has one (as
+// "Close space…" does), keeping its conversation id and the first paragraph of Claude's last reply. At the time
+// set, reopenDue makes the space again, resumes the conversation in it, and sends a notice with that reply.
+// Asked for on November 30, 2026: "close the space and then it would open again on December 2 with the
+// current message to remind me to follow up".
+const until = untilLib.createUntil(path.join(DATA_DIR, 'until.json'));
+async function closeUntil(body, now = Date.now()) {
+  const at = Number(body?.at);
+  if (!Number.isFinite(at) || at <= now) return { status: 400, error: 'pick a time in the future' };
+  const s = typeof body.window === 'string' ? sessions.get(body.window)
+    : [...sessions.values()].find((x) => !x.exited && x.space && x.space === body.space);
+  if (!s || s.exited) return { status: 404, error: 'no window is open there' };
+  const c = windowClaude(s);
+  if (!c?.sessionId) return { status: 409, error: 'no Claude conversation runs in that window' };
+  if (c.status === 'busy') return { status: 409, error: 'Claude is working there; wait until it finishes' };
+  const sp = s.space ? (await herdrSnapshot()).spaces.find((x) => x.id === s.space) : null;
+  const item = until.add({ at, sessionId: c.sessionId, root: sp?.root || s.cwd, label: sp?.label || s.label, space: Boolean(sp), note: replySummary(c)?.done || '', closed: now });
+  if (sp) {
+    const r = await closeSpace(sp.id);
+    if (r.status !== 200) { until.remove(item.id); return r; }
+  } else endSession(s);
+  console.log(`closed ${item.label} until ${new Date(at).toISOString()}`);
+  return { status: 200, ...item };
+}
+// Opens one again: its space first (unless one is open for the folder), then the conversation in it.
+async function reopenUntil(item) {
+  if (item.space && !(await herdrSnapshot()).spaces.some((x) => x.root === item.root)) {
+    const r = await reopenProject(item.root);
+    if (r.status !== 200) return r;
+  }
+  return resumeFound(item.sessionId);
+}
+async function openUntil(item, why) {
+  const r = await reopenUntil(item);
+  if (r.status >= 300) {
+    until.failed(item.id, r.error);
+    console.log(`could not reopen ${item.label}: ${r.error}`);
+    return r;
+  }
+  until.remove(item.id);
+  console.log(`reopened ${item.label} (${why})`);
+  pushAll({ title: `${item.label} is back`, body: (item.note || 'Its window is open again, with the conversation where you left it.').slice(0, 220), tag: r.id, url: `/m?w=${r.id}` });
+  ntfy.send({ title: `${item.label} is back`, brief: 'A window you closed until now is open again.', tag: 'until' });
+  return r;
+}
+let untilRunning = false;
+async function reopenDue(now = Date.now()) {
+  if (untilRunning) return;
+  untilRunning = true;
+  try { for (const item of until.due(now)) await openUntil(item, 'its time came'); } finally { untilRunning = false; }
 }
 
 // Windows by when each was last used, oldest first, for Clean up. A Claude window counts as used when you last
@@ -2352,6 +2405,21 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = await resumeFound(body?.id);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/until' && req.method === 'GET') return send(res, 200, { items: until.list() });
+  if (url.pathname === '/api/until' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body) return send(res, 400, { error: 'bad json' });
+    const { status, ...r } = await closeUntil(body);
+    return send(res, status, r);
+  }
+  const untilAct = url.pathname.match(/^\/api\/until\/(open|forget)$/);
+  if (untilAct && req.method === 'POST') {
+    const item = until.get((await readJson(req))?.id);
+    if (!item) return send(res, 404, { error: 'no such closed window' });
+    if (untilAct[1] === 'forget') { until.remove(item.id); return send(res, 200, { ok: true }); }
+    const { status, ...r } = await openUntil(item, 'opened by hand');
+    return send(res, status, r);
+  }
   if (url.pathname === '/api/cleanup' && req.method === 'GET') return send(res, 200, { windows: windowAges() });
   if (url.pathname === '/api/paused' && req.method === 'GET') return send(res, 200, await pausedSpaces());
   if (url.pathname === '/api/paused/note' && req.method === 'GET') {
@@ -2602,6 +2670,8 @@ function start(port = PORT) {
   detectTailnet();
   setInterval(detectTailnet, 60000).unref(); // picks up Tailscale starting, or a renamed Mac
   setTimeout(convIndex.refresh, 5000).unref(); // the first read of every transcript takes seconds
+  setTimeout(reopenDue, 20000).unref(); // a window whose time came while Corral was down opens soon after it starts
+  setInterval(reopenDue, 60000).unref();
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -2617,6 +2687,7 @@ module.exports = {
     get push() { return push; }, set push(v) { push = v; },
     get queue() { return queue; },
     get ntfy() { return ntfy; },
+    get until() { return until; },
     get jobs() { return jobs; },
     get categories() { return categories; },
     get openRoots() { return openRoots; },
@@ -2631,7 +2702,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

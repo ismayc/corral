@@ -190,7 +190,7 @@ test('a day with nothing at all draws an empty chart without dividing by zero', 
 test('the phone\'s More menu opens Search and Usage totals in sheets, and a resumed conversation opens', async () => {
   const p = await m.phone([], { routes: { 'GET /api/search': RESULTS, 'GET /api/totals': TOTALS, 'POST /api/search/resume': { id: 'w9', label: 'alpha' } } });
   p.$('#toolsbtn').click();
-  assert.deepEqual([...p.$$('#genbody .menu button')].map((b) => b.textContent), ['Search every conversation', 'Usage totals by day', 'Clean up windows', 'Scheduled Claude jobs']);
+  assert.deepEqual([...p.$$('#genbody .menu button')].map((b) => b.textContent), ['Search every conversation', 'Usage totals by day', 'Clean up windows', 'Closed until a date', 'Scheduled Claude jobs']);
   p.button('Usage totals by day').click();
   await m.settle();
   assert.equal(p.sheetTitle(), 'Usage totals');
