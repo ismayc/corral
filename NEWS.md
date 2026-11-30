@@ -12,6 +12,10 @@ in `package.json`.
   question). It is read from the reply's own words, with no model call. A
   tap on it opens the whole reply. A permission prompt or a question takes
   its place while one is open.
+- **Last message sent on each card.** Each window's card on the phone's home
+  list shows the last message you sent in it, cut at two lines, with the time
+  you sent it and how long ago ("Last sent 5:00 PM · 12m ago"). The ··· menu's
+  **Hide my last prompt** hides it here too.
 - **Plan usage limits outside the windows.** The Mac page's sidebar (under
   the logo) and the phone's home header show the 5-hour limit, the weekly
   limit, and the weekly Fable limit, each with the time to its reset, in

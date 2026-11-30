@@ -410,6 +410,16 @@ async function showLastReply(w) {
     h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => { closeSheet(); openTerm(w); } }, 'Open the window')));
 }
 
+// The last message you sent in the window and when, on its card; the ··· menu's "Hide my last prompt"
+// hides it here too.
+function sentLine(w) {
+  const text = promptsOn && w.claude?.lastPrompt;
+  if (!text) return null;
+  const at = w.claude.lastPromptAt;
+  return h('div', { class: 'sent' }, h('span', { class: 'when' }, at ? `Last sent ${sentAt(at)} · ${ago(at)}` : 'Last sent'),
+    h('span', { class: 'pt' }, text));
+}
+
 // When Claude has finished, its card says what was done and what comes next, as the Mac sends it (the first
 // paragraph of the last reply, and the list under its next steps or questions for you: lib/summary.js).
 // A tap on it opens the whole reply; a link in it opens as any link does.
@@ -519,6 +529,7 @@ function renderList() {
         h('span', { class: `pill ${st.cls}` }, busy && w.claude.since ? `${st.text} · ${took(w.claude.since)}` : st.text),
         h('button', { class: 'more', 'aria-label': `More for ${w.label}`, onclick: (e) => { stop(e); windowMenu(w); } }, '⋯')),
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
+      sentLine(w),
       tags.length ? h('div', { class: 'tags' }, ...tags) : null,
       w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : summaryBlock(w)));
   }

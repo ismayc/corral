@@ -375,3 +375,18 @@ test('a question or permission prompt on a card takes the place of the summary',
   assert.ok(p.card('a').querySelector('.ask'));
   assert.equal(p.card('a').querySelector('.summary'), null);
 });
+
+test('each card shows the last message you sent and when, unless your last prompt is hidden', async () => {
+  const at = Date.now() - 35 * 60 * 1000;
+  const p = await phone([win('a', { claude: claude('idle', { lastPrompt: 'fix the scrolling', lastPromptAt: at }) }),
+    win('b', { claude: claude('busy', { lastPrompt: 'no time known' }) }), win('c', { claude: claude('idle') }), win('d')]);
+  const line = p.card('a').querySelector('.sent');
+  assert.match(line.querySelector('.when').textContent, /^Last sent .+ · 35m ago$/);
+  assert.equal(line.querySelector('.pt').textContent, 'fix the scrolling');
+  assert.equal(p.card('b').querySelector('.sent .when').textContent, 'Last sent');
+  assert.equal(p.card('c').querySelector('.sent'), null);
+  assert.equal(p.card('d').querySelector('.sent'), null);
+  unloadPage();
+  const q = await phone([win('a', { claude: claude('idle', { lastPrompt: 'hidden', lastPromptAt: at }) })], { storage: { 'corral.m.prompts': false } });
+  assert.equal(q.card('a').querySelector('.sent'), null);
+});

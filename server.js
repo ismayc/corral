@@ -632,6 +632,7 @@ function overview({ screens = true } = {}) {
   return [...sessions.values()].sort((a, b) => a.created - b.created).map((s) => {
     const p = panes.get(SESSION_PREFIX + s.id);
     const claude = s.exited ? null : claudeUnder(p ? p.pid : s.pty.pid, children);
+    const sent = screens && claude ? lastSent(claude) : null;
     const screen = screens && claude && s.tmux ? screenLines(s.id) : null;
     const rest = screens && claude ? restState(claude) : null;
     const asking = Boolean(screen) && claude.waitingFor === 'input needed';
@@ -641,7 +642,7 @@ function overview({ screens = true } = {}) {
       ...publicSession(s),
       activity: p ? p.activity : null,
       claude: claude ? { status: claude.status, waitingFor: claude.waitingFor, since: claude.since, mode: screen ? screenMode(screen) : null,
-        cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: screens ? lastPrompt(claude) : null,
+        cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: sent?.text ?? null, lastPromptAt: sent?.at ?? null,
         usage: screens ? windowUsage(claude) : null,
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null } : null,
       askKey: claude?.waitingFor === 'permission prompt' ? promptKey(claude) : null,
@@ -767,17 +768,19 @@ function promptLine(state, line, found) {
 
 // The last prompt you typed in a window's conversation, cut to 600 characters. The first read takes the last
 // 8 MB of the transcript; after that only what was added since, since the pages ask every few seconds and a
-// working Claude adds megabytes of tool output.
+// working Claude adds megabytes of tool output. lastSent gives it with when you sent it, as { text, at } (at in
+// ms since 1970, or null when the transcript line has no time).
 const PROMPT_TAIL = 8 * 1024 * 1024;
 const promptCache = new Map();
-function lastPrompt(c) {
+const lastPrompt = (c) => lastSent(c)?.text ?? null;
+function lastSent(c) {
   try {
     const file = transcriptFile(c);
     if (!file) return null;
     const { size } = fs.statSync(file);
     let hit = promptCache.get(file);
     if (!hit || size < hit.at) hit = { at: 0, text: null };
-    if (size - hit.at > PROMPT_TAIL) hit = { at: size - PROMPT_TAIL, text: hit.text, cut: true };
+    if (size - hit.at > PROMPT_TAIL) hit = { at: size - PROMPT_TAIL, text: hit.text, sent: hit.sent, cut: true };
     if (size > hit.at) {
       const fd = fs.openSync(file, 'r');
       const buf = Buffer.alloc(size - hit.at);
@@ -786,12 +789,12 @@ function lastPrompt(c) {
       const end = buf.lastIndexOf(0x0a) + 1; // a line still being written waits for the next read
       const lines = buf.subarray(0, end).toString('utf8').split('\n');
       if (hit.cut) lines.shift(); // the first line may be cut
-      hit = { at: hit.at + end, text: hit.text, command: hit.command };
-      const found = (t) => { hit.text = t.length > 600 ? `${t.slice(0, 600)}…` : t; };
+      hit = { at: hit.at + end, text: hit.text, sent: hit.sent, command: hit.command };
+      const found = (t, at) => { hit.text = t.length > 600 ? `${t.slice(0, 600)}…` : t; hit.sent = Date.parse(at) || null; };
       for (const line of lines) promptLine(hit, line, found);
     }
     promptCache.set(file, hit);
-    return hit.text;
+    return hit.text ? { text: hit.text, at: hit.sent ?? null } : null;
   } catch { return null; }
 }
 
@@ -2487,7 +2490,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, replySummary, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

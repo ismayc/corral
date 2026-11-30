@@ -530,3 +530,20 @@ test('the summary reads only the last message of the reply, which may span sever
   // The whole reply is still there for the Last reply sheet.
   assert.equal(c.srv.lastReply(s).text, 'Working on it.\n\nAll done.');
 });
+
+test('lastSent gives the last prompt with when you sent it, kept across reads, and the overview carries both', () => {
+  const { c, s, sessionId } = withClaude();
+  const file = c.transcript(sessionId, [user('fix it', { timestamp: '2026-11-29T20:00:00.000Z' })]);
+  assert.deepEqual(c.srv.lastSent({ sessionId }), { text: 'fix it', at: Date.parse('2026-11-29T20:00:00.000Z') });
+  fs.appendFileSync(file, `${JSON.stringify(assistant([text('Done.')]))}\n`);
+  assert.deepEqual(c.srv.lastSent({ sessionId }), { text: 'fix it', at: Date.parse('2026-11-29T20:00:00.000Z') });
+  const row = c.srv.overview().find((w) => w.id === s.id).claude;
+  assert.deepEqual([row.lastPrompt, row.lastPromptAt], ['fix it', Date.parse('2026-11-29T20:00:00.000Z')]);
+  // A line with no time, and a conversation with nothing typed yet.
+  c.transcript(sessionId, [user('no time')]);
+  assert.deepEqual(c.srv.lastSent({ sessionId }), { text: 'no time', at: null });
+  const { c: c2, s: s2, sessionId: id2 } = withClaude();
+  c2.transcript(id2, [assistant([text('hello')])]);
+  assert.equal(c2.srv.lastSent({ sessionId: id2 }), null);
+  assert.deepEqual(c2.srv.overview().find((w) => w.id === s2.id).claude.lastPromptAt, null);
+});

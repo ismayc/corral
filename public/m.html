@@ -181,6 +181,10 @@
   /* Card controls: Stop on a working window, and ⋯ for the window's own menu */
   .card { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
   .card .top .more { flex:none; padding:0 10px; height:28px; line-height:26px; border-radius:8px; font-size:17px; color:var(--muted); }
+  /* The last message you sent and when (sentLine in m.js): the time on its own line, the message cut at two lines. */
+  .card .sent { margin-top:6px; font-size:13.5px; line-height:1.35; }
+  .card .sent .when { display:block; color:var(--muted); font-size:12.5px; }
+  .card .sent .pt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:break-word; }
   /* What a finished Claude did and what comes next (summaryBlock in m.js); a tap opens the whole reply. */
   .card .summary { margin-top:8px; padding:8px 10px; border-left:3px solid var(--idle); background:var(--ground);
                    border-radius:0 8px 8px 0; font-size:14px; line-height:1.4; word-break:break-word; cursor:pointer; }
