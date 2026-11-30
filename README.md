@@ -176,7 +176,8 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   closed). They are kept in `until.json` in Corral's data folder; one that
   fails to open 5 times shows its error and waits for **Open now**. On the
   Mac page, such a space also stays under **Inactive projects**, where it
-  shows when it comes back and **Open now**, with no × to forget it.
+  shows when it comes back and **Open now**, with no × to forget it. These
+  rows come first in the list, soonest back at the top.
 - **Paused work.** A space whose project has a note from `/pause` (in
   `~/.claude/pause-state/`) shows ⏸ beside its name; hover for when it was
   saved and its task. A click opens a menu: **Resume with /restart** opens

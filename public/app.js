@@ -1347,7 +1347,11 @@ function renderInactive() {
 }
 
 function renderInactiveList(box, q, others) {
-  const list = projects.filter((p) => !p.open && (p.label.toLowerCase().includes(q) || p.root.toLowerCase().includes(q)));
+  // Spaces closed until a date come first, the soonest back at the top; the rest keep the server's order
+  // (most recently seen first). sort() is stable, so two rows with no date keep their places.
+  const back = (p) => (p.until ? p.until.at : Infinity);
+  const list = projects.filter((p) => !p.open && (p.label.toLowerCase().includes(q) || p.root.toLowerCase().includes(q)))
+    .sort((a, b) => (back(a) === back(b) ? 0 : back(a) < back(b) ? -1 : 1));
   const all = projects.filter((p) => !p.open).length;
   if (!all) return;
   const h = document.createElement('div');

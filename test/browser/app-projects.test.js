@@ -259,3 +259,16 @@ test('a failed Open now says Failed and gives the reason on hover', async () => 
   assert.equal(open.textContent, 'Failed');
   assert.equal(open.title, 'herdr could not create the space');
 });
+
+test('spaces closed until a date come first, soonest back at the top, then the rest by when they were seen', async () => {
+  const day = (d) => new Date(2026, 11, d, 8, 0).getTime();
+  const now = Date.now();
+  const p = await start({ routes: { 'GET /api/projects': { projects: [
+    proj('seen-now', { lastSeen: now }),
+    proj('dec-2', { lastSeen: now, until: { id: 'u2', at: day(2) } }),
+    proj('seen-earlier', { lastSeen: now - 5 * MIN }),
+    proj('dec-1a', { lastSeen: now - 10 * MIN, until: { id: 'u1', at: day(1) } }),
+    proj('dec-1b', { lastSeen: now - 20 * MIN, until: { id: 'u3', at: day(1) } }),
+  ] } } });
+  assert.deepEqual(p.$$('#inactive .proj .name').map((n) => n.textContent), ['dec-1a', 'dec-1b', 'dec-2', 'seen-now', 'seen-earlier']);
+});
