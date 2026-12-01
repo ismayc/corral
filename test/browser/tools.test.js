@@ -181,10 +181,28 @@ test('with dollar amounts hidden, totals show tokens; no projects and no unprice
 });
 
 test('a day with nothing at all draws an empty chart without dividing by zero', async () => {
-  const p = await app.start({ routes: { 'GET /api/totals': { ...TOTALS, days: [DAY('2026-11-29', 0, 0)] } } });
+  const p = await app.start({ routes: { 'GET /api/totals': { ...TOTALS, days: [DAY('2026-11-29', 0, 0)], today: DAY('', 0, 0) } } });
   p.$('#totalsbtn').click();
   await app.flush();
   assert.equal(p.$('#totalspanel .tbar').style.width, '0%');
+  assert.deepEqual([...p.$$('#totalspanel .timpact .trow')[1].children].map((c) => c.textContent), ['Energy (kWh)', '0.0', '274', '14,269']);
+});
+
+test('Usage totals estimate energy, water, and carbon from the cost, and link the post the factors come from', async () => {
+  const p = await app.start({ storage: { 'corral.cost': false }, routes: { 'GET /api/totals': TOTALS } });
+  p.$('#totalsbtn').click();
+  await app.flush();
+  const box = p.$('#totalspanel .jbody');
+  assert.deepEqual([...box.querySelectorAll('.timpact .trow')].map((r) => [...r.children].map((c) => c.textContent)), [
+    ['', 'Today', '7 days', 'A year at this rate'],
+    ['Energy (kWh)', '39', '274', '14,269'],
+    ['Water (L)', '99', '684', '35,674'],
+    ['Carbon (kg CO₂)', '14', '96', '4,994'],
+  ]);
+  const link = box.querySelector('.tnote a');
+  assert.equal(link.href, 'https://substack.hadley.nz/p/whats-the-environmental-impact-of');
+  assert.equal(link.target, '_blank');
+  assert.match(link.parentNode.textContent, /0\.20 kWh, 0\.51 L of water, and 0\.07 kg CO₂ per dollar/);
 });
 
 test('the phone\'s More menu opens Search and Usage totals in sheets, and a resumed conversation opens', async () => {

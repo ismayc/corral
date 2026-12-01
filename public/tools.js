@@ -88,6 +88,36 @@ window.CorralTools = (() => {
   }
   const dayName = (date) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
+  // Energy, water, and carbon, from Hadley Wickham's "What's the environmental impact of my AI usage?"
+  // (November 20, 2026). The post measures Kimi K3 on 8 GB300 GPUs: 0.14 kWh, 0.35 L of water (on site plus
+  // power generation), and 0.049 kg CO2 (US average grid) per million tokens, at a blended $0.69 per million
+  // tokens. It then assumes impact is proportional to API price, so each dollar of tokens costs the same.
+  const IMPACT_POST = 'https://substack.hadley.nz/p/whats-the-environmental-impact-of';
+  const IMPACT = [['Energy', 'kWh', 0.14 / 0.69], ['Water', 'L', 0.35 / 0.69], ['Carbon', 'kg CO₂', 0.049 / 0.69]];
+  const amount = (n) => (n >= 10 ? Math.round(n).toLocaleString('en-US') : n.toFixed(1));
+  function impact(r) {
+    const cols = [['Today', r.today.cost], ['7 days', r.week.cost], ['A year at this rate', (r.week.cost * 365) / 7]];
+    const grid = el('div', 'timpact');
+    grid.setAttribute('role', 'table');
+    grid.setAttribute('aria-label', 'Estimated environmental impact');
+    const cell = (cls, text, role = 'cell') => { const c = el('span', cls, text); c.setAttribute('role', role); return c; };
+    const head = el('div', 'trow');
+    head.setAttribute('role', 'row');
+    head.append(cell('tname', '', 'columnheader'), ...cols.map(([label]) => cell('tval thead', label, 'columnheader')));
+    grid.append(head);
+    for (const [name, unit, perDollar] of IMPACT) {
+      const row = el('div', 'trow');
+      row.setAttribute('role', 'row');
+      row.append(cell('tname', `${name} (${unit})`, 'rowheader'), ...cols.map(([, cost]) => cell('tval', amount(cost * perDollar))));
+      grid.append(row);
+    }
+    const note = el('p', 'tnote', 'Scaled from the estimated API cost: about 0.20 kWh, 0.51 L of water, and 0.07 kg CO₂ per dollar, '
+      + 'using the method in ');
+    const link = Object.assign(el('a', '', 'Hadley Wickham\'s November 2026 post'), { href: IMPACT_POST, target: '_blank', rel: 'noopener' });
+    note.append(link, '. It counts running the model only (not training or hardware) and assumes impact follows price, so read it as an order of magnitude.');
+    return [el('div', 'tsection', 'Environmental impact, estimated'), grid, note];
+  }
+
   // Today and the last 7 days, a bar for each of the last 14 days, and the projects that cost most this week.
   // Each bar sits in its own track between its date and its amount, so no text is ever drawn on a bar.
   async function totals(box, opts = {}) {
@@ -130,6 +160,7 @@ window.CorralTools = (() => {
       }
       kids.push(t);
     }
+    kids.push(...impact(r));
     const unpriced = r.week.unpriced;
     kids.push(el('p', 'tnote', `${costOn ? 'Dollar amounts are estimates at Anthropic\'s API prices; a Claude plan does not bill each token. ' : ''}`
       + `Counts every Claude Code conversation and subagent on this Mac, including scheduled claude -p runs.${unpriced ? ` ${unpriced} replies from models with no known price are counted in tokens only.` : ''}`));
