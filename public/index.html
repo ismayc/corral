@@ -88,6 +88,9 @@
   .space.fresh::after { content:'new'; font-size:10.5px; padding:0 6px; border-radius:8px; background:var(--fence); color:#fff; }
   .space .more { opacity:.35; padding:0 6px; color:var(--muted); cursor:pointer; flex:none; }
   .space:hover .more, .space .more:focus-visible { opacity:1; } .space .more:hover { color:var(--text); }
+  .space .wclose { flex:none; font:inherit; font-size:11px; line-height:1.4; padding:0 7px; margin-left:4px; border-radius:99px; cursor:pointer;
+    background:transparent; color:var(--wrapped); border:1px solid var(--wrapped); }
+  .space .wclose:hover, .space .wclose:focus-visible { color:var(--blocked); border-color:var(--blocked); }
   .space.sel { background:var(--sel); box-shadow:inset 3px 0 var(--fence); }
   .space.over { box-shadow:inset 0 2px 0 var(--fence); }
   .catmenu .mhead { color:var(--muted); font-size:12px; padding:4px 9px 6px; }

@@ -576,7 +576,11 @@ const openFirst = (shown) => shown.filter(hasWindow).sort((a, b) => lastChange(b
 // Auto-compacted windows above it. One still working after its compaction stays under Open windows.
 const isCleared = (s) => Boolean(windowOf(s).claude?.cleared);
 const isCompacted = (s) => windowOf(s).claude?.compacted === true && windowOf(s).claude.status === 'idle';
-const orderKey = (open) => open.map((s) => (isCleared(s) ? `c${s.id}` : isCompacted(s) ? `a${s.id}` : s.id)).join();
+// A window whose /wrap-up finished with its work pushed (the server checks git), listed under Wrapped up with
+// a Close button on its row.
+const wrapOf = (s) => (windowOf(s)?.claude?.status === 'idle' && windowOf(s).claude.wrapped) || null;
+const isWrapped = (s) => Boolean(wrapOf(s));
+const orderKey = (open) => open.map((s) => (isCleared(s) ? `c${s.id}` : isCompacted(s) ? `a${s.id}` : isWrapped(s) ? `w${s.id}` : s.id)).join();
 // The filter and Open windows order last drawn, so the status check redraws only when the order changes.
 let drawn = { q: '', order: '' };
 // A space's dot: its open window's color (stateOf) when it has one, since Claude runs in Corral's windows
@@ -748,6 +752,8 @@ function closeSpaceAsk(m, s) {
   const add = (cls, text) => m.appendChild(Object.assign(document.createElement('div'), { className: cls, textContent: text }));
   add('mhead', `Close ${s.label}?`);
   add('murl', 'This ends the space and everything running in it, Claude Code included. The folder stays, under Inactive projects.');
+  const dirty = hasWindow(s) ? wrapOf(s)?.dirty : 0;
+  if (dirty) add('murl', `/wrap-up left ${dirty} file${dirty === 1 ? '' : 's'} uncommitted. They stay in the folder.`);
   const yes = m.appendChild(Object.assign(document.createElement('button'), { className: 'danger', textContent: 'Close it' }));
   yes.onclick = async () => {
     closeMenu();
@@ -757,6 +763,17 @@ function closeSpaceAsk(m, s) {
   };
   m.appendChild(Object.assign(document.createElement('button'), { textContent: 'Keep it', onclick: closeMenu }));
   yes.focus();
+}
+
+// The Close button on a wrapped-up row: the same question as the space menu's Close space…, by the button.
+function closeAskAt(s, anchor) {
+  closeMenu();
+  const m = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'catmenu' }));
+  openMenu = m;
+  closeSpaceAsk(m, s);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = `${Math.min(r.left, innerWidth - 220)}px`;
+  m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`;
 }
 
 // The space menu turns into a day and a time to close the space until (public/tools.js). The server refuses a
@@ -1006,9 +1023,11 @@ function arrange() {
     if (!h.classList.contains('shut')) put(todo);
   }
   const marked = (s) => todo.includes(s) || later.includes(s);
-  const working = openSpaces.filter((s) => !marked(s) && !isCleared(s) && !isCompacted(s));
+  const working = openSpaces.filter((s) => !marked(s) && !isCleared(s) && !isCompacted(s) && !isWrapped(s));
   const compacted = openSpaces.filter((s) => !marked(s) && isCompacted(s)), cleared = openSpaces.filter(isCleared);
+  const wrapped = openSpaces.filter((s) => !marked(s) && isWrapped(s));
   if (working.length) sec('open', `Open windows (${working.length})`, working);
+  if (wrapped.length) sec('wrapped', `Wrapped up (${wrapped.length})`, wrapped);
   if (compacted.length) sec('compacted', `Auto-compacted windows (${compacted.length})`, compacted);
   box.append(inactiveBox); // Inactive projects (and new repos) sit under the windows in use, above the rest
   if (cleared.length) sec('parked', `Parked windows (${cleared.length})`, cleared);
@@ -1038,6 +1057,7 @@ function arrange() {
     }
   }
   rows.forEach((wrap, id) => wrap.querySelector('.space').classList.toggle('has-win', openSpaces.some((s) => s.id === id)));
+  for (const s of spaces) rows.get(s.id).querySelector('.wclose').hidden = !hasWindow(s) || !isWrapped(s);
   paintDots();
   for (const s of spaces) if (catOf(s) !== null) fresh.delete(s.id);
   rows.forEach((wrap, id) => wrap.querySelector('.space').classList.toggle('fresh', fresh.has(id)));
@@ -1081,7 +1101,7 @@ function buildRows() {
     d.className = 'space';
     d.dataset.id = s.id;
     d.title = `${s.root || s.cwd || ''}\nClick to open. Cmd-click or Shift-click to select several.\nRight-click, or drag onto a group, to move.`;
-    d.innerHTML = `<span class="chev" title="Show files"></span><span class="dot ${spaceDot(s)}"></span><span class="name"></span><span class="more" title="Move to a category">⋯</span>`;
+    d.innerHTML = `<span class="chev" title="Show files"></span><span class="dot ${spaceDot(s)}"></span><span class="name"></span><button class="wclose" hidden title="/wrap-up finished and its work is pushed. Close this space.">Close</button><span class="more" title="Move to a category">⋯</span>`;
     d.querySelector('.name').textContent = s.label;
     d.onclick = (e) => {
       if (e.metaKey || e.ctrlKey) {
@@ -1108,6 +1128,7 @@ function buildRows() {
     });
     wireCatDrop(d, () => catOf(s));
     d.querySelector('.more').onclick = (e) => { e.stopPropagation(); catMenu(pickList(s), e.currentTarget); };
+    d.querySelector('.wclose').onclick = (e) => { e.stopPropagation(); closeAskAt(s, e.currentTarget); };
     const tree = document.createElement('div');
     tree.className = 'tree';
     const chev = d.querySelector('.chev');

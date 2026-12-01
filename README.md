@@ -192,6 +192,14 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
+- **Close a wrapped-up space in one click.** When `/wrap-up` was the last
+  prompt in a window, Claude has finished, and git shows no commit left to
+  push (or the folder is outside git), the space moves under "Wrapped up",
+  below Open windows, with a blue **Close** button on its row. The button
+  asks the same question as **Close space…**, and says how many files
+  `/wrap-up` left uncommitted. On the phone, such a window has its own
+  "Wrapped up" group after Working, and its card has the same **Close**
+  button. Anything typed after `/wrap-up` moves the window back.
 - **A file tree for each space**, limited to that project's folder. Click a
   file to open it in a Mac app. Until you set a default for that type of file,
   Corral asks which app, from the list macOS itself offers (the same as

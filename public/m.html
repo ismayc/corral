@@ -23,7 +23,7 @@
   :root {
     --ground:#1b1823; --panel:#24202d; --raise:#2d2838; --rail:#3a3446; --text:#eee9f6; --muted:#9d94ad;
     --fence:#8b7cf6; --lavender:#c9c1ff; --term:#100e15;
-    --working:#e5a93d; --idle:#4cc38a; --blocked:#e5584d; --unknown:#5d566b;
+    --working:#e5a93d; --idle:#4cc38a; --blocked:#e5584d; --unknown:#5d566b; --wrapped:#4fa3e8;
     --brand:'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
     --mono:Menlo, Monaco, ui-monospace, monospace;
     --vh:100dvh;
@@ -224,6 +224,7 @@
   .card button.tag { background:transparent; font:inherit; font-size:12px; min-height:0; font-variant-numeric:tabular-nums; }
   .card .tags button { font-size:14px; padding:6px 12px; }
   .card .tags button.stop { border-color:var(--working); color:var(--working); }
+  .card .tags button.wclose { border-color:var(--wrapped); color:var(--wrapped); }
   /* Quick replies: tap one to put it in the message box */
   #quick { display:flex; gap:6px; overflow-x:auto; padding:6px 8px 0; background:var(--panel); flex:none; scrollbar-width:none; }
   #quick::-webkit-scrollbar { display:none; }

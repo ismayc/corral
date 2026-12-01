@@ -657,6 +657,7 @@ function overview({ screens = true } = {}) {
       activity: p ? p.activity : null,
       claude: claude ? { status: claude.status, waitingFor: claude.waitingFor, since: claude.since, mode: screen ? screenMode(screen) : null,
         cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: sent?.text ?? null, lastPromptAt: sent?.at ?? null,
+        wrapped: claude.status === 'idle' && !rest && isWrapUp(sent?.text) ? wrapState(claude.cwd || s.cwd) : null,
         usage: screens ? windowUsage(claude) : null,
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
         // The push watcher needs the conversation id; the pages do not get it.
@@ -668,6 +669,31 @@ function overview({ screens = true } = {}) {
       queued: queue.count(s.id),
     };
   });
+}
+
+// A window whose last typed prompt was /wrap-up and whose Claude has finished is wrapped up when its work
+// reached the remote: git shows no commit ahead of the upstream branch (a folder outside git counts too).
+// It then gets a Close button on the pages. `dirty` counts the files left uncommitted, which /wrap-up leaves
+// alone when they are not the session's work. git runs in the background, at most every 10 seconds per
+// folder, since the pages ask every few seconds; the first ask after /wrap-up gets null.
+const isWrapUp = (text) => /^\/wrap-up(\s|$)/.test(text || '');
+async function wrapCheck(cwd) {
+  const out = await git(cwd, ['status', '--porcelain=v2', '--branch']);
+  if (out === null) return fs.existsSync(path.join(cwd, '.git')) || !fs.existsSync(cwd) ? null : { repo: false, dirty: 0 };
+  const lines = out.split('\n').filter(Boolean);
+  const ahead = lines.find((l) => l.startsWith('# branch.ab '))?.match(/\+(\d+) -\d+/);
+  if (!lines.some((l) => l.startsWith('# branch.upstream ')) || !ahead || Number(ahead[1]) > 0) return null;
+  return { repo: true, dirty: lines.filter((l) => !l.startsWith('#')).length };
+}
+const wrapCache = new Map();
+function wrapState(cwd) {
+  if (!cwd) return null;
+  const hit = wrapCache.get(cwd);
+  if ((!hit || Date.now() - hit.at > 10000) && !hit?.pending) {
+    wrapCache.set(cwd, { ...(hit || { at: 0, value: null }), pending: true });
+    wrapCheck(cwd).then((value) => wrapCache.set(cwd, { at: Date.now(), value }));
+  }
+  return hit ? hit.value : null;
 }
 
 const withKey = (p, claude) => (p ? { ...p, key: promptKey(claude) } : null);
@@ -2707,7 +2733,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

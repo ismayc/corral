@@ -59,6 +59,8 @@ function statusOf(w) {
   // Parked: idle after /clear, with nothing typed since. Both get their own groups, last.
   if (w.claude.status === 'idle' && w.claude.compacted) return { cls: 'idle', text: 'Auto-compacted', rank: 3 };
   if (w.claude.status === 'idle' && w.claude.cleared) return { cls: 'idle', text: 'Parked', rank: 4 };
+  // Wrapped up: /wrap-up finished and its work is pushed (the Mac checks git). Its card has a Close button.
+  if (w.claude.status === 'idle' && w.claude.wrapped) return { cls: 'idle', text: 'Wrapped up', rank: 7 };
   if (w.claude.status === 'idle') return { cls: 'idle', text: 'Your turn', rank: 0 };
   return { cls: '', text: 'Claude', rank: 1 };
 }
@@ -390,6 +392,24 @@ function renameSheet(w) {
   input.select();
 }
 
+// The Close button on a wrapped-up card ends the whole herdr space, as the Mac's Close space… does, or only
+// the window when it was not opened from a space.
+function wrappedCloseSheet(w) {
+  if (!w.space) return closeSheetFor(w);
+  const { dirty } = w.claude.wrapped;
+  sheet(`Close ${w.label}?`,
+    h('p', {}, 'This ends the space and everything running in it on the Mac, Claude Code included. The folder stays, under Inactive projects.'),
+    dirty ? h('p', {}, `/wrap-up left ${dirty} file${dirty === 1 ? '' : 's'} uncommitted. They stay in the folder.`) : null,
+    h('div', { class: 'btns' },
+      h('button', { class: 'primary', style: 'background:var(--blocked);border-color:var(--blocked)', onclick: async () => {
+        closeSheet();
+        const r = await api('/api/spaces/close', { method: 'POST', body: { space: w.space } }).catch((e) => ({ error: e.message }));
+        toast(r.ok ? `Closed ${w.label}.` : `Could not close ${w.label}: ${r.error}`);
+        refresh();
+      } }, 'Close it'),
+      h('button', { onclick: closeSheet }, 'Keep it')));
+}
+
 function closeSheetFor(w) {
   sheet(`Close ${w.label}?`,
     h('p', {}, w.claude ? 'This ends the window and the Claude Code session running in it, on the Mac too. The conversation stays on disk.' : 'This ends the window and its shell, on the Mac too.'),
@@ -544,6 +564,7 @@ function renderList() {
       busy ? h('button', { class: 'stop', onclick: (e) => { stop(e); cardKey(w, 'stop'); } }, 'Stop') : null,
       w.claude?.mode ? h('span', { class: 'tag' }, modeName(w.claude.mode)) : null,
       w.muted ? h('span', { class: 'tag' }, 'Muted') : null,
+      rank === 7 ? h('button', { class: 'tag wclose', 'aria-label': `Close ${w.label}`, onclick: (e) => { stop(e); wrappedCloseSheet(w); } }, 'Close') : null,
       w.queued ? h('button', { class: 'tag use', 'aria-label': `Queued prompts for ${w.label}`, onclick: (e) => { stop(e); queueSheet(w); } }, `${w.queued} queued`) : null,
       w.claude?.usage ? h('button', { class: 'tag use', 'aria-label': `Token use for ${w.label}`, onclick: (e) => { stop(e); usageSheet(w); } }, window.CorralUsage.text(w.claude.usage, { cost: costOn })) : null,
     ].filter(Boolean);
@@ -582,7 +603,7 @@ function renderList() {
 // started waiting on you most recently. tmux's activity time is no use for that, since an idle Claude still
 // redraws its screen; it orders only the shells, which have no Claude status.
 const lastChange = (w) => w.claude?.since || w.activity || 0;
-const GROUP_ORDER = [TODO_RANK, 0, 1, 2, 3, 4, LATER_RANK];
+const GROUP_ORDER = [TODO_RANK, 0, 1, 7, 2, 3, 4, LATER_RANK];
 const listOrder = () => [...windows].sort((a, b) => GROUP_ORDER.indexOf(rankOf(a)) - GROUP_ORDER.indexOf(rankOf(b)) || lastChange(b) - lastChange(a));
 
 // The groups, in list order.
@@ -594,6 +615,7 @@ const GROUPS = [
   { title: 'Parked windows', chip: 'Parked', cls: '' },
   { title: 'TO-DO', chip: 'TO-DO', cls: '' },
   { title: 'Later', chip: 'Later', cls: '' },
+  { title: 'Wrapped up', chip: 'Wrapped', cls: '' },
 ];
 // Where an element sits in the list's own scroll position. A stuck header reports where it is stuck,
 // so jumping measures the first window under the header, which never sticks.

@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Close a wrapped-up space in one click.** A window whose `/wrap-up`
+  finished, with its work pushed (git shows no commit ahead of the upstream
+  branch, or the folder is outside git), moves under **Wrapped up** on the
+  Mac page and on the phone. Its row or card has a **Close** button that
+  asks first, says how many files were left uncommitted, and then closes
+  the space as **Close space…** does.
 - **Environmental impact in Usage totals.** Totals now estimates energy
   (kWh), water (L), and carbon (kg CO₂) for today, the last 7 days, and a
   year at this week's rate, from the tokens of each type. Energy uses Simon

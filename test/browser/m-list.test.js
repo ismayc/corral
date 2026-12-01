@@ -416,3 +416,45 @@ test('a link to a window that is gone says so', async () => {
   assert.equal(p.toast(), 'That window is no longer open.');
   assert.equal(p.$('#termview').hidden, true);
 });
+
+test('a wrapped-up window goes in a Wrapped up group after Working, with a Close button for its space', async () => {
+  const wrapped = (o) => claude('idle', { since: 2, wrapped: { repo: true, dirty: 0, ...o } });
+  const p = await phone([
+    win('done', { space: 'sp1', claude: wrapped({ dirty: 3 }) }),
+    win('one', { space: 'sp2', claude: wrapped({ dirty: 1 }) }),
+    win('loose', { claude: wrapped() }),
+    win('clean', { space: 'sp3', claude: wrapped() }),
+    win('still', { claude: claude('busy', { since: 4, wrapped: { repo: true, dirty: 0 } }) }),
+    win('turn', { claude: claude('idle', { since: 1 }) }),
+  ], { routes: {
+    'POST /api/spaces/close': (r) => (r.body.space === 'sp1' ? { ok: true } : new Error('offline')),
+  } });
+  assert.deepEqual(p.$$('#list .section').map((s) => s.textContent), ['Waiting for you1', 'Working1', 'Wrapped up4']);
+  assert.deepEqual(p.$$('#jump button').map((b) => b.textContent), ['Your turn 1', 'Working 1', 'Wrapped 4']);
+  assert.equal(p.$('.card[data-id="done"] .pill').textContent, 'Wrapped up');
+  assert.equal(p.window.document.title, '(1) Corral', 'a wrapped-up window is not waiting for you');
+  assert.equal(p.card('still').querySelector('.wclose'), null);
+  p.card('done').querySelector('.wclose').click();
+  assert.equal(p.sheetTitle(), 'Close done?');
+  assert.equal(p.$('#termview').hidden, true, 'the tap did not open the window');
+  assert.deepEqual(p.$$('#genbody p').map((n) => n.textContent),
+    ['This ends the space and everything running in it on the Mac, Claude Code included. The folder stays, under Inactive projects.',
+      '/wrap-up left 3 files uncommitted. They stay in the folder.']);
+  p.button('Close it').click();
+  await settle();
+  assert.equal(p.sheetTitle(), null);
+  assert.deepEqual(p.api.called('POST', '/api/spaces/close').map((c) => c.body), [{ space: 'sp1' }]);
+  assert.equal(p.toast(), 'Closed done.');
+  p.card('one').querySelector('.wclose').click();
+  assert.equal(p.$$('#genbody p')[1].textContent, '/wrap-up left 1 file uncommitted. They stay in the folder.');
+  p.button('Close it').click();
+  await settle();
+  assert.match(p.toast(), /^Could not close one: /);
+  p.card('clean').querySelector('.wclose').click();
+  assert.equal(p.$$('#genbody p').length, 1, 'nothing left uncommitted: no note');
+  p.button('Keep it').click();
+  // A window not opened from a space gets the usual Close the window question.
+  p.card('loose').querySelector('.wclose').click();
+  assert.match(p.text('#genbody p'), /ends the window/);
+  p.button('Keep it').click();
+});
