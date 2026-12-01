@@ -7,10 +7,13 @@ in `package.json`.
 
 - **Environmental impact in Usage totals.** Totals now estimates energy
   (kWh), water (L), and carbon (kg CO₂) for today, the last 7 days, and a
-  year at this week's rate. It scales the estimated API cost by the factors
-  in Hadley Wickham's November 20, 2026 post (about 0.20 kWh, 0.51 L, and
-  0.07 kg CO₂ per dollar), and links the post. Under each amount it gives
-  an everyday equal: days of an average US home's electricity, showers, and
+  year at this week's rate, from the tokens of each type. Energy uses Simon
+  Couch's factors (390 Wh per million input tokens, 1,950 output, 490 cache
+  writes), with a range that puts a cache read at 1% to 25% of an input
+  token (10% in the middle), as Zeke Hausfather did. Water and carbon per
+  kWh follow Hadley Wickham's November 20, 2026 post, and the note gives his
+  price-based figure as a cross-check. Under each amount it gives an
+  everyday equal: days of an average US home's electricity, showers, and
   miles in an average car.
 - **Inactive projects moved.** On the Mac page the list now sits under
   Auto-compacted windows, above Parked windows and the categories.

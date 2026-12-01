@@ -88,23 +88,39 @@ window.CorralTools = (() => {
   }
   const dayName = (date) => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
-  // Energy, water, and carbon, from Hadley Wickham's "What's the environmental impact of my AI usage?"
-  // (November 20, 2026). The post measures Kimi K3 on 8 GB300 GPUs: 0.14 kWh, 0.35 L of water (on site plus
-  // power generation), and 0.049 kg CO2 (US average grid) per million tokens, at a blended $0.69 per million
-  // tokens. It then assumes impact is proportional to API price, so each dollar of tokens costs the same.
-  const IMPACT_POST = 'https://substack.hadley.nz/p/whats-the-environmental-impact-of';
-  // Each row also says what its amount equals in everyday terms: days of an average US home's electricity
-  // (EIA: 10,791 kWh in 2022), average US showers (15.8 gallons, the 2016 Residential End Uses of Water
-  // Study), and miles in an average US car (EPA: about 400 g CO2 a mile).
+  // Energy, water, and carbon from the tokens of each type. Simon Couch ("Electricity use of AI coding agents",
+  // January 20, 2026) scaled Epoch AI's GPT-4o estimate by Anthropic's price ratios: 390 Wh per million input
+  // tokens, 1,950 per million output, 490 per million cache writes, and a tenth of input (39) per million cache
+  // reads. Cache reads are almost all of a Claude Code log (96% in Zeke Hausfather's 3.2 billion tokens,
+  // August 5, 2026) and their energy was never measured for Claude, so the range runs the cache read from 1%
+  // to 25% of input, as Hausfather did. Water and carbon per kWh follow Hadley Wickham's November 20, 2026
+  // post: 0.33 L/kWh on site at a PUE of 1.25 plus 2.2 L/kWh for power generation, and the US average grid's
+  // 0.348 kg CO2/kWh (EPA eGRID 2023).
+  const WH_PER_MTOK = { input: 390, output: 1950, cacheWrite: 490, cacheRead: 390 };
+  const CACHE_READ = { low: 0.01, mid: 0.1, high: 0.25 };
+  const L_PER_KWH = 0.33 / 1.25 + 2.2;
+  const KG_PER_KWH = 0.348;
+  const kwh = (o, share) => (o.input * WH_PER_MTOK.input + o.output * WH_PER_MTOK.output + o.cacheWrite * WH_PER_MTOK.cacheWrite
+    + o.cacheRead * WH_PER_MTOK.cacheRead * share) / 1e9;
+  // Each row also says what its middle amount equals in everyday terms: days of an average US home's
+  // electricity (EIA: 10,791 kWh in 2022), average US showers (15.8 gallons, the 2016 Residential End Uses of
+  // Water Study), and miles in an average US car (EPA: about 400 g CO2 a mile).
   const IMPACT = [
-    ['Energy', 'kWh', 0.14 / 0.69, 'days of a US home\'s electricity', 10791 / 365],
-    ['Water', 'L', 0.35 / 0.69, 'showers', 15.8 * 3.785],
-    ['Carbon', 'kg CO₂', 0.049 / 0.69, 'miles driven in an average car', 0.4],
+    ['Energy', 'kWh', 1, 'days of a US home\'s electricity', 10791 / 365],
+    ['Water', 'L', L_PER_KWH, 'showers', 15.8 * 3.785],
+    ['Carbon', 'kg CO₂', KG_PER_KWH, 'miles driven in an average car', 0.4],
   ];
+  const IMPACT_LINKS = {
+    couch: 'https://www.simonpcouch.com/blog/2026-01-20-cc-impact/',
+    hausfather: 'https://www.theclimatebrink.com/p/the-real-energy-use-of-agentic-ai',
+    hadley: 'https://substack.hadley.nz/p/whats-the-environmental-impact-of',
+  };
   const amount = (n) => (n >= 10 ? Math.round(n).toLocaleString('en-US') : n.toFixed(1));
-  const likeText = (n) => `≈ ${amount(n)}`;
+  const link = (text, href) => Object.assign(el('a', '', text), { href, target: '_blank', rel: 'noopener' });
   function impact(r) {
-    const cols = [['Today', r.today.cost], ['7 days', r.week.cost], ['A year at this rate', (r.week.cost * 365) / 7]];
+    const year = {};
+    for (const k of Object.keys(WH_PER_MTOK)) year[k] = (r.week[k] * 365) / 7;
+    const cols = [['Today', r.today], ['7 days', r.week], ['A year at this rate', year]];
     const grid = el('div', 'timpact');
     grid.setAttribute('role', 'table');
     grid.setAttribute('aria-label', 'Estimated environmental impact');
@@ -113,24 +129,29 @@ window.CorralTools = (() => {
     head.setAttribute('role', 'row');
     head.append(cell('tname', '', 'columnheader'), ...cols.map(([label]) => cell('tval thead', label, 'columnheader')));
     grid.append(head);
-    for (const [name, unit, perDollar, like, per] of IMPACT) {
+    for (const [name, unit, perKwh, like, per] of IMPACT) {
       const row = el('div', 'trow');
       row.setAttribute('role', 'row');
       const label = cell('tname', `${name} (${unit})`, 'rowheader');
-      label.append(el('span', 'tlike', like));
-      row.append(label, ...cols.map(([, cost]) => {
-        const c = cell('tval', amount(cost * perDollar));
-        c.append(el('span', 'tlike', likeText((cost * perDollar) / per)));
+      label.append(el('span', 'tlike', 'range'), el('span', 'tlike', `≈ ${like}`));
+      row.append(label, ...cols.map(([, o]) => {
+        const [low, mid, high] = [CACHE_READ.low, CACHE_READ.mid, CACHE_READ.high].map((share) => kwh(o, share) * perKwh);
+        const c = cell('tval', amount(mid));
+        c.append(el('span', 'tlike', `${amount(low)}–${amount(high)}`), el('span', 'tlike', `≈ ${amount(mid / per)}`));
         return c;
       }));
       grid.append(row);
     }
-    const note = el('p', 'tnote', 'Scaled from the estimated API cost: about 0.20 kWh, 0.51 L of water, and 0.07 kg CO₂ per dollar, '
-      + 'using the method in ');
-    const link = Object.assign(el('a', '', 'Hadley Wickham\'s November 2026 post'), { href: IMPACT_POST, target: '_blank', rel: 'noopener' });
-    note.append(link, '. It counts running the model only (not training or hardware) and assumes impact follows price, so read it as an order of magnitude. '
-      + 'Comparisons: an average US home uses 10,791 kWh a year (EIA, 2022), an average shower 15.8 gallons (60 L), and an average car emits about 400 g CO₂ a mile (EPA).');
-    return [el('div', 'tsection', 'Environmental impact, estimated'), grid, note];
+    const method = el('p', 'tnote', 'From the tokens of each type, with the factors in ');
+    method.append(link('Simon Couch\'s January 2026 post', IMPACT_LINKS.couch), ': 390 Wh per million input tokens, 1,950 per million output, '
+      + '490 per million cache writes, and 39 per million cache reads. Cache reads are most of the tokens and nobody has measured their energy for Claude, '
+      + 'so the range puts them at 1% to 25% of an input token, as ', link('Zeke Hausfather', IMPACT_LINKS.hausfather), ' did. '
+      + 'Water (2.5 L per kWh, on site and at the power plant) and carbon (0.348 kg CO₂ per kWh, the US grid average) follow ',
+    link('Hadley Wickham\'s November 2026 post', IMPACT_LINKS.hadley), `, whose price-based method gives ${amount((r.week.cost * 0.14) / 0.69)} kWh for these 7 days. `
+      + 'It counts running the model only (not training or hardware), so read it as an order of magnitude.');
+    const like = el('p', 'tnote', 'Comparisons: an average US home uses 10,791 kWh a year (EIA, 2022), an average shower 15.8 gallons (60 L), '
+      + 'and an average car emits about 400 g CO₂ a mile (EPA).');
+    return [el('div', 'tsection', 'Environmental impact, estimated'), grid, method, like];
   }
 
   // Today and the last 7 days, a bar for each of the last 14 days, and the projects that cost most this week.

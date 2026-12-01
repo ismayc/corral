@@ -185,25 +185,31 @@ test('a day with nothing at all draws an empty chart without dividing by zero', 
   p.$('#totalsbtn').click();
   await app.flush();
   assert.equal(p.$('#totalspanel .tbar').style.width, '0%');
-  assert.deepEqual([...p.$$('#totalspanel .timpact .trow')[1].children].map((c) => c.textContent), ['Energy (kWh)days of a US home\'s electricity', '0.0≈ 0.0', '274≈ 9.3', '14,269≈ 483']);
+  assert.equal(p.$$('#totalspanel .timpact .trow')[1].children[1].textContent, '0.00.0–0.0≈ 0.0');
 });
 
-test('Usage totals estimate energy, water, and carbon from the cost, and link the post the factors come from', async () => {
-  const p = await app.start({ storage: { 'corral.cost': false }, routes: { 'GET /api/totals': TOTALS } });
+test('Usage totals estimate energy, water, and carbon from each token type, with a range for cache reads, and link the sources', async () => {
+  const MIX = { today: { ...TOTALS.today, input: 0, output: 1e6, cacheRead: 4e8, cacheWrite: 2e7 },
+    week: { ...TOTALS.week, input: 1e6, output: 1.3e7, cacheRead: 3.475e9, cacheWrite: 6.5e7 } };
+  const p = await app.start({ storage: { 'corral.cost': false }, routes: { 'GET /api/totals': { ...TOTALS, ...MIX } } });
   p.$('#totalsbtn').click();
   await app.flush();
   const box = p.$('#totalspanel .jbody');
   assert.deepEqual([...box.querySelectorAll('.timpact .trow')].map((r) => [...r.children].map((c) => c.textContent)), [
     ['', 'Today', '7 days', 'A year at this rate'],
-    ['Energy (kWh)days of a US home\'s electricity', '39≈ 1.3', '274≈ 9.3', '14,269≈ 483'],
-    ['Water (L)showers', '99≈ 1.6', '684≈ 11', '35,674≈ 597'],
-    ['Carbon (kg CO₂)miles driven in an average car', '14≈ 34', '96≈ 239', '4,994≈ 12,486'],
+    ['Energy (kWh)range≈ days of a US home\'s electricity', '2713–51≈ 0.9', '19371–396≈ 6.5', '10,0703,710–20,670≈ 341'],
+    ['Water (L)range≈ showers', '6733–125≈ 1.1', '476175–977≈ 8.0', '24,8119,140–50,930≈ 415'],
+    ['Carbon (kg CO₂)range≈ miles driven in an average car', '9.54.6–18≈ 24', '6725–138≈ 168', '3,5041,291–7,193≈ 8,761'],
   ]);
-  assert.match(box.querySelector('.timpact').nextElementSibling.textContent, /10,791 kWh a year \(EIA, 2022\)/);
-  const link = box.querySelector('.tnote a');
-  assert.equal(link.href, 'https://substack.hadley.nz/p/whats-the-environmental-impact-of');
-  assert.equal(link.target, '_blank');
-  assert.match(link.parentNode.textContent, /0\.20 kWh, 0\.51 L of water, and 0\.07 kg CO₂ per dollar/);
+  const [method, like] = [...box.querySelectorAll('.timpact ~ .tnote')];
+  assert.deepEqual([...method.querySelectorAll('a')].map((a) => [a.href, a.target]), [
+    ['https://www.simonpcouch.com/blog/2026-01-20-cc-impact/', '_blank'],
+    ['https://www.theclimatebrink.com/p/the-real-energy-use-of-agentic-ai', '_blank'],
+    ['https://substack.hadley.nz/p/whats-the-environmental-impact-of', '_blank'],
+  ]);
+  assert.match(method.textContent, /1% to 25% of an input token/);
+  assert.match(method.textContent, /price-based method gives 274 kWh for these 7 days/);
+  assert.match(like.textContent, /10,791 kWh a year \(EIA, 2022\)/);
 });
 
 test('the phone\'s More menu opens Search and Usage totals in sheets, and a resumed conversation opens', async () => {

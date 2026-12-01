@@ -156,8 +156,10 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   on this Mac (scheduled `claude -p` runs too), and lists the projects that
   cost most this week. A reply that a resumed conversation copied counts once.
   With dollar amounts hidden, it shows tokens. It also estimates energy,
-  water, and carbon from the cost, with the per-dollar factors from [Hadley
-  Wickham's post](https://substack.hadley.nz/p/whats-the-environmental-impact-of).
+  water, and carbon from the tokens of each type, with a range for cache
+  reads, using factors from [Simon Couch](https://www.simonpcouch.com/blog/2026-01-20-cc-impact/),
+  [Zeke Hausfather](https://www.theclimatebrink.com/p/the-real-energy-use-of-agentic-ai),
+  and [Hadley Wickham](https://substack.hadley.nz/p/whats-the-environmental-impact-of).
 - **Clean up windows.** **Clean up** in the top bar (or **More** on the
   phone, or the palette) lists the windows not used for at least 3 days
   (or 1, 7, or 14), longest unused first, with each Claude window's context
