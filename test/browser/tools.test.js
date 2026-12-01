@@ -185,7 +185,7 @@ test('a day with nothing at all draws an empty chart without dividing by zero', 
   p.$('#totalsbtn').click();
   await app.flush();
   assert.equal(p.$('#totalspanel .tbar').style.width, '0%');
-  assert.deepEqual([...p.$$('#totalspanel .timpact .trow')[1].children].map((c) => c.textContent), ['Energy (kWh)', '0.0', '274', '14,269']);
+  assert.deepEqual([...p.$$('#totalspanel .timpact .trow')[1].children].map((c) => c.textContent), ['Energy (kWh)days of a US home\'s electricity', '0.0≈ 0.0', '274≈ 9.3', '14,269≈ 483']);
 });
 
 test('Usage totals estimate energy, water, and carbon from the cost, and link the post the factors come from', async () => {
@@ -195,10 +195,11 @@ test('Usage totals estimate energy, water, and carbon from the cost, and link th
   const box = p.$('#totalspanel .jbody');
   assert.deepEqual([...box.querySelectorAll('.timpact .trow')].map((r) => [...r.children].map((c) => c.textContent)), [
     ['', 'Today', '7 days', 'A year at this rate'],
-    ['Energy (kWh)', '39', '274', '14,269'],
-    ['Water (L)', '99', '684', '35,674'],
-    ['Carbon (kg CO₂)', '14', '96', '4,994'],
+    ['Energy (kWh)days of a US home\'s electricity', '39≈ 1.3', '274≈ 9.3', '14,269≈ 483'],
+    ['Water (L)showers', '99≈ 1.6', '684≈ 11', '35,674≈ 597'],
+    ['Carbon (kg CO₂)miles driven in an average car', '14≈ 34', '96≈ 239', '4,994≈ 12,486'],
   ]);
+  assert.match(box.querySelector('.timpact').nextElementSibling.textContent, /10,791 kWh a year \(EIA, 2022\)/);
   const link = box.querySelector('.tnote a');
   assert.equal(link.href, 'https://substack.hadley.nz/p/whats-the-environmental-impact-of');
   assert.equal(link.target, '_blank');

@@ -38,3 +38,6 @@ input.tsearch { width:100%; box-sizing:border-box; font:inherit; font-size:15px;
 .timpact .thead { color:var(--muted); font-size:12px; white-space:normal; }
 .timpact .tname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tnote a { color:inherit; }
+/* The everyday comparison under each amount and each row name, on a line of its own so it can wrap. */
+.timpact .tlike { display:block; color:var(--muted); font-size:11px; white-space:normal; }
+.timpact .tname:has(.tlike) { white-space:normal; }
