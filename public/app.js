@@ -1380,7 +1380,8 @@ function renderInactiveList(box, q, others) {
   h.textContent = `${inactiveOpen ? '▾' : '▸'} Inactive projects (${all})`;
   h.onclick = () => { inactiveOpen = !inactiveOpen; store('corral.inactiveOpen', inactiveOpen); renderInactive(); };
   box.append(h);
-  if (!inactiveOpen) return;
+  // A search shows the matches even when the list is folded, as it does for the other groups.
+  if (!inactiveOpen && !q) return;
   for (const p of list) {
     const r = document.createElement('div');
     r.className = `proj${p.exists ? '' : ' gone'}`;

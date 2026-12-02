@@ -68,6 +68,18 @@ test('the search box filters inactive projects by name or folder', async () => {
   assert.equal(p.$('#inactive .sec').textContent, '▾ Inactive projects (2)');
 });
 
+test('a search shows matching inactive projects even when the list is folded', async () => {
+  const p = await start({ storage: { 'corral.inactiveOpen': false }, routes: { 'GET /api/projects': { projects: [proj('Alpha'), proj('beta')] } } });
+  assert.equal(p.$$('#inactive .proj').length, 0);
+  p.$('#filter').value = 'alp';
+  fire(p.$('#filter'), 'input');
+  assert.deepEqual(rows(p).map((r) => r.split(' ')[0]), ['Alpha']);
+  assert.equal(p.$('#inactive .sec').textContent, '▸ Inactive projects (2)');
+  p.$('#filter').value = '';
+  fire(p.$('#filter'), 'input');
+  assert.equal(p.$$('#inactive .proj').length, 0);
+});
+
 test('Reopen asks herdr for a space and reloads the sidebar', async () => {
   const p = await start({ routes: { 'GET /api/projects': { projects: [proj('one')] }, 'POST /api/projects/reopen': { ok: true } } });
   p.api.routes['GET /api/herdr'] = { available: true, spaces: [space('one')] };

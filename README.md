@@ -270,7 +270,8 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   a herdr space disappears (closed from its menu, or by closing its only
   pane), the project shows under "Inactive projects" with a Reopen button and
   a × that forgets it. The list sits in the sidebar under "Auto-compacted
-  windows", above "Parked windows" and the categories.
+  windows", above "Parked windows" and the categories. A search shows the
+  matching projects even when the list is folded.
 
 ## Requirements
 

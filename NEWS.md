@@ -22,7 +22,9 @@ in `package.json`.
   everyday equal: days of an average US home's electricity, showers, and
   miles in an average car.
 - **Inactive projects moved.** On the Mac page the list now sits under
-  Auto-compacted windows, above Parked windows and the categories.
+  Auto-compacted windows, above Parked windows and the categories. A search
+  shows the matching projects even when the list is folded; before, a folded
+  list hid them, and search did not list them anywhere else.
 - **Close until a date.** Close a Claude space now and have it come back
   at a set day and time (08:00 by default), with the same conversation
   resumed and a notice that quotes Claude's last reply. On the Mac page it
