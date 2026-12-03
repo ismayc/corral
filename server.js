@@ -1733,14 +1733,20 @@ function watchWindows() {
 const ALERT_EVERY = 30000;
 const alerts = alertsLib.createAlerts();
 let alertsAt = 0;
+// The context line is learned from the newest auto-compacts in the transcript index (lib/alerts.js contextLine),
+// which reads every transcript, so it is brought up to date every 5 minutes, not every 30 seconds. Each look
+// uses what the last read found.
+const COMPACTS_EVERY = 300000;
+let compactsAt = 0;
 function earlyWarnings(live, now = Date.now()) {
   if (now - alertsAt < ALERT_EVERY) return [];
   alertsAt = now;
+  if (now - compactsAt >= COMPACTS_EVERY) { compactsAt = now; convIndex.refresh(); }
   const rows = live.filter((w) => w.claude?.sessionId).map((w) => ({
     id: w.id, label: w.label, sessionId: w.claude.sessionId,
     used: windowUsage({ sessionId: w.claude.sessionId })?.context?.used ?? null,
   }));
-  const found = [...alerts.context(rows), ...alerts.limits(limits.read(LIMITS_FILE), now)];
+  const found = [...alerts.context(rows, alertsLib.contextLine(convIndex.recentCompacts(alertsLib.RECENT))), ...alerts.limits(limits.read(LIMITS_FILE), now)];
   alerts.prime();
   return found.filter((e) => (e.kind === 'context' ? push.prefs.context : push.prefs.limits));
 }

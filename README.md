@@ -433,11 +433,14 @@ network between your own devices.
   notification also has **Allow** and **Deny** buttons; an iPhone does not
   show them.
 - **Early warnings.** The same notifications (and ntfy) also say when a
-  conversation's context passes 160k tokens, and when the 5-hour, weekly, or
-  weekly Fable limit reaches 80%. Claude Code auto-compacts at about 200k
-  tokens: on this Mac, 110 auto-compacts all started at 200k or more, which
-  a 1M-token model shows as only 20% to 30% full. So the warning counts
-  tokens, not the percent. Each warning comes once per conversation (again
+  conversation's context nears auto-compact, and when the 5-hour, weekly, or
+  weekly Fable limit reaches 80%. The context line is 80% of the lowest
+  point where the last 4 auto-compacts on this Mac started, read from the
+  transcripts every 5 minutes (160k tokens until 4 are seen). Claude Code
+  moves that point: 110 auto-compacts up to November 28, 2026 all started at
+  200k or more, and after Claude Code 2.1.334 they started at 319k to 369k.
+  A 1M-token model shows either as only 20% to 40% full, so the warning
+  counts tokens, not the percent. Each warning comes once per conversation (again
   after a compact) or once per limit window. Turn either off under Alerts.
 - **Keep the Mac awake.** While any window is working or waiting on a prompt,
   Corral stops the Mac from going to sleep on its own (`caffeinate -i`), so

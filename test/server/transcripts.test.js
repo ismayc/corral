@@ -219,3 +219,23 @@ test('odd lines and the passing of time: no id, no output count, no cwd, an unch
   await real.refresh();
   assert.ok(real.totals().at > NOW);
 });
+
+test('recentCompacts lists the newest auto-compact points, each once, and skips the rest', async () => {
+  const p = projects();
+  const compact = (n, when, tokens, extra = {}) => ({ type: 'system', subtype: 'compact_boundary', uuid: uuid(n), timestamp: when, compactMetadata: { trigger: 'auto', preTokens: tokens }, ...extra });
+  p.write('-r-alpha', `${uuid(1)}.jsonl`, [
+    you('start'), compact(10, at(3), 210061), compact(11, at(1), 367385),
+    { ...compact(12, at(0, 9), 50000), compactMetadata: { trigger: 'manual', preTokens: 50000 } }, // /compact
+    compact(13, at(0, 10), 999999, { isSidechain: true }),
+    { ...compact(14, at(0, 11), 0), compactMetadata: { trigger: 'auto' } }, // no size
+    { ...compact(15, 'not a date', 300000) },
+    '{"subtype":"compact_boundary", cut off',
+  ]);
+  // A resumed conversation copies the line from December 1; a subagent's own compact does not count.
+  p.write('-r-alpha', `${uuid(2)}.jsonl`, [compact(11, at(1), 367385), compact(16, at(0, 12), 319120)]);
+  p.write('-r-alpha', `${uuid(2)}/subagents/agent-a.jsonl`, [compact(17, at(0, 13), 1000)]);
+  const ix = index(p.dir);
+  await ix.refresh();
+  assert.deepEqual(ix.recentCompacts(10), [319120, 367385, 210061, 300000]);
+  assert.deepEqual(ix.recentCompacts(2), [319120, 367385]);
+});

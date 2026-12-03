@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **The auto-compact warning follows Claude Code.** Claude Code 2.1.334
+  moved auto-compact toward 400K tokens on most 1M models, so the fixed
+  160k warning came too early. The line is now 80% of the lowest point
+  where the last 4 auto-compacts on this Mac started, read from the
+  transcripts (160k until 4 are seen). The notification says where they
+  started.
 - **Battery warnings for the MacBook.** While the Mac runs on battery, the
   phone gets a notification at 25% and at 10%, through Web Push and ntfy,
   even when you are at the Mac. At 5%, each window whose Claude is working

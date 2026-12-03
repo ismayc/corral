@@ -43,11 +43,28 @@ test('context skips rows with no conversation or no usage, and forgets closed wi
   assert.equal(a.context([row('c', 170000)]).length, 1); // a closed and reopened window counts as new
 });
 
-test('a lower threshold can be given', () => {
-  const a = alertsLib.createAlerts({ contextTokens: 100, limitPct: 10 });
+test('a lower limit threshold can be given, and a context line passed in', () => {
+  const a = alertsLib.createAlerts({ limitPct: 10 });
   a.prime();
-  assert.equal(a.context([row('a', 100)]).length, 1);
+  assert.equal(a.context([row('a', 100)], { tokens: 100, lowest: null }).length, 1);
   assert.equal(a.limits({ items: [{ key: 'five', pct: 10, resetsAt: 1 }] }).length, 1);
+});
+
+test('the context line is learned from the newest 4 auto-compacts, once 4 are seen', () => {
+  assert.deepEqual(alertsLib.contextLine(), { tokens: 160000, lowest: null });
+  assert.deepEqual(alertsLib.contextLine([367385, 365477, 368720]), { tokens: 160000, lowest: null });
+  // Newest first: the fifth (210k, older) does not count.
+  assert.deepEqual(alertsLib.contextLine([319120, 368720, 365477, 367385, 210061]), { tokens: 255296, lowest: 319120 });
+});
+
+test('with a learned line, the warning waits for it and names the compact point', () => {
+  const a = alertsLib.createAlerts();
+  a.prime();
+  const line = alertsLib.contextLine([319120, 368720, 365477, 367385]);
+  assert.deepEqual(a.context([row('a', 200000)], line), []);
+  const [e] = a.context([row('a', 260000)], line);
+  assert.equal(e.title, 'win a: context at 260k tokens');
+  assert.equal(e.body, 'The last 4 auto-compacts on this Mac came at 319k tokens or more. This conversation is at 260k.');
 });
 
 test('limits warn once per reset window at 80%, and skip unreliable ones', () => {
@@ -160,4 +177,19 @@ test('with no device to tell, the warnings forget what they saw', async () => {
   c.srv.state.push.subs = [];
   await c.step();
   assert.equal(c.srv.state.alerts.primed, false);
+});
+
+test('the watcher learns the context line from the recent auto-compacts in the transcripts', async () => {
+  const c = watcher();
+  const s = c.open('long job');
+  const id = c.context(s, 1000);
+  const compact = (n) => ({ type: 'system', subtype: 'compact_boundary', uuid: `c${n}`, timestamp: new Date(Date.now() - n * 1000).toISOString(), compactMetadata: { trigger: 'auto', preTokens: 300000 + n } });
+  c.transcript('0000000a-aaaa-4bbb-8ccc-dddddddddddd', [1, 2, 3, 4].map(compact));
+  await c.step(); // the first look also starts the read of every transcript
+  await tick(50);
+  c.context(s, 200000, id);
+  assert.deepEqual(await c.step(), [], '200k is under the learned line (240k)');
+  c.context(s, 250000, id);
+  const [sent] = await c.step();
+  assert.equal(sent.body, 'The last 4 auto-compacts on this Mac came at 300k tokens or more. This conversation is at 250k.');
 });
