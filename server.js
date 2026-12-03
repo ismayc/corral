@@ -584,6 +584,7 @@ function writeJson(file, data) {
 const HOOKS_DIR = path.join(DATA_DIR, 'hooks');
 const HOOKS_SETTINGS = path.join(DATA_DIR, 'hooks-settings.json');
 let hooksOn = false;
+const hookLog = hooksLib.createHookLog(HOOKS_DIR);
 function installHooks() {
   try {
     writeJson(HOOKS_SETTINGS, hooksLib.settings(process.execPath, path.join(__dirname, 'scripts', 'corral-hook.js')));
@@ -680,6 +681,8 @@ function overview({ screens = true } = {}) {
         wrapped: claude.status === 'idle' && !rest && isWrapUp(sent?.text) ? wrapState(claude.cwd || s.cwd) : null,
         usage: screens ? windowUsage(claude) : null,
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
+        // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
+        notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
         // The push watcher needs the conversation id; the pages do not get it.
         ...(screens ? {} : { sessionId: claude.sessionId }) } : null,
       askKey: isPrompt(claude) ? promptKey(claude) : null,

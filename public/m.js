@@ -143,6 +143,15 @@ function paintTerm() {
 // left out because Deny does the same and is always there. A plan from plan mode (p.plan, read from its
 // file) can be read in full, and its Deny is "Tell Claude what to change": Esc leaves Claude in plan mode,
 // and the changes go in the message box.
+// A permission prompt the Mac could not read off the screen, from the hook's record of it: the tool and what it
+// runs. Its answers are not known here, so the button opens the window to answer there.
+function hookAskBlock(w) {
+  const { tool, what } = w.claude.notes.ask;
+  return h('div', { class: 'ask', onclick: (e) => e.stopPropagation() },
+    h('pre', {}, what ? `${tool}\n${what}` : tool),
+    h('div', { class: 'answers' }, h('button', { class: 'primary', onclick: () => openTerm(w) }, 'Open to answer')));
+}
+
 function askBlock(w, showText = true) {
   const p = w.prompt;
   const plan = 'plan' in p;
@@ -597,6 +606,9 @@ function renderList() {
       w.claude?.mode ? h('span', { class: 'tag' }, modeName(w.claude.mode)) : null,
       w.muted ? h('span', { class: 'tag' }, 'Muted') : null,
       // Working or waiting when the Mac's battery reached 5%: look at it after the Mac wakes. Cleared when Claude starts a new turn.
+      // Why the last turn ended, from Corral's hooks: an API error, or who stopped it. Gone once you send something.
+      w.claude?.notes?.failed ? h('span', { class: 'tag low' }, `${w.claude.notes.failed.text} · ${ago(w.claude.notes.failed.at)}`) : null,
+      w.claude?.notes?.stopped ? h('span', { class: 'tag' }, `${w.claude.notes.stopped.text} · ${ago(w.claude.notes.stopped.at)}`) : null,
       w.lowBattery ? h('span', { class: 'tag low' }, `Was working at ${w.lowBattery.pct}% battery, ${ago(w.lowBattery.at)}`) : null,
       rank === 7 ? h('button', { class: 'tag wclose', 'aria-label': `Close ${w.label}`, onclick: (e) => { stop(e); wrappedCloseSheet(w); } }, 'Close') : null,
       w.queued ? h('button', { class: 'tag use', 'aria-label': `Queued prompts for ${w.label}`, onclick: (e) => { stop(e); queueSheet(w); } }, `${w.queued} queued`) : null,
@@ -611,7 +623,7 @@ function renderList() {
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
       isBrief(w) ? null : sentLine(w),
       tags.length ? h('div', { class: 'tags' }, ...tags) : null,
-      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : isBrief(w) ? null : summaryBlock(w)));
+      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : w.claude?.notes?.ask ? hookAskBlock(w) : isBrief(w) ? null : summaryBlock(w)));
   }
   const spacer = h('div', { 'aria-hidden': 'true' });
   const keep = list.scrollTop; // the list redraws every few seconds; stay where the reader is

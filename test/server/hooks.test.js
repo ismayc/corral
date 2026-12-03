@@ -9,6 +9,7 @@ const { mock } = require('node:test');
 const H = require('../../lib/hooks');
 const { loadServer } = require('../helpers/server');
 
+test.afterEach(() => mock.restoreAll());
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'corral-hooks-'));
 const lines = (file) => fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
@@ -98,4 +99,60 @@ test('when the settings cannot be written, claude starts without them', () => {
   mock.method(fs, 'writeFileSync', () => { throw new Error('disk full'); });
   assert.equal(srv.installHooks(), false);
   assert.equal(srv.programFor('claude'), 'claude');
+});
+
+test('the hook log keeps the newest event of each kind, reading only what was added', () => {
+  const dir = tmp();
+  const file = path.join(dir, 's1.jsonl');
+  const log = H.createHookLog(dir);
+  assert.deepEqual(log.latest('s1'), {}); // no file yet
+  assert.deepEqual(log.latest('../x'), {});
+  assert.deepEqual(log.latest(undefined), {});
+  const ev = (name, at, more = {}) => JSON.stringify({ at, hook_event_name: name, ...more });
+  fs.writeFileSync(file, `${ev('Interrupt', 1, { reason: 'stop' })}\nnot json\n${JSON.stringify({ hook_event_name: 'Other' })}\nnull\n${ev('Interrupt', 2, { reason: 'later' })}\n{"hook_event_name":"PostCo`);
+  assert.deepEqual(log.latest('s1'), { Interrupt: { at: 2, hook_event_name: 'Interrupt', reason: 'later' } });
+  assert.equal(log.latest('s1').Interrupt.at, 2); // nothing new
+  fs.appendFileSync(file, 'mpact","at":3}\n');
+  assert.equal(log.latest('s1').PostCompact.at, 3);
+  assert.equal(log.latest('s1').PostCompact.at, 3); // read to the end: nothing new
+  // A file that got shorter (deleted and started again) is read from the start.
+  fs.writeFileSync(file, `${ev('StopFailure', 9)}\n`);
+  assert.deepEqual(Object.keys(log.latest('s1')), ['StopFailure']);
+});
+
+test('failureText and stopText', () => {
+  assert.equal(H.failureText({}), 'API error');
+  assert.equal(H.failureText({ error: 'rate_limit' }), 'API error: rate_limit');
+  assert.equal(H.failureText({ error: { message: ' Overloaded ' } }), 'API error: Overloaded');
+  assert.equal(H.failureText({ error: '  ', message: 'gone' }), 'API error: gone');
+  assert.equal(H.stopText({ source: 'user', reason: 'permission_denied' }), 'You said no to a permission prompt');
+  assert.equal(H.stopText({ source: 'user', reason: 'stop' }), 'You stopped it');
+  assert.equal(H.stopText({ source: 'system', reason: 'stop' }), 'Stopped by system');
+  assert.equal(H.stopText({}), 'Stopped by Claude Code');
+});
+
+test('view says why the last turn ended, until something is sent, and what a prompt asks', () => {
+  const stop = { at: 20, hook_event_name: 'Interrupt', source: 'user', reason: 'stop' };
+  const fail = { at: 30, hook_event_name: 'StopFailure', error: 'overloaded' };
+  const ask = { at: 25, tool_name: 'Bash', tool_input: { command: 'npm test', description: 'Run tests' } };
+  const none = { stopped: null, failed: null, ask: null };
+  assert.deepEqual(H.view({}), none);
+  assert.deepEqual(H.view({ Interrupt: stop }, { status: 'idle', lastPromptAt: 10 }).stopped, { at: 20, text: 'You stopped it' });
+  assert.deepEqual(H.view({ Interrupt: stop }, { status: 'idle' }).stopped.text, 'You stopped it');
+  assert.deepEqual(H.view({ Interrupt: stop }, { status: 'idle', lastPromptAt: 21 }), none, 'sent since');
+  assert.deepEqual(H.view({ Interrupt: stop }, { status: 'busy', lastPromptAt: 10 }), none);
+  // The newer of a failure and an interrupt wins.
+  assert.deepEqual(H.view({ Interrupt: stop, StopFailure: fail }, { status: 'idle' }), { ...none, failed: { at: 30, text: 'API error: overloaded' } });
+  assert.deepEqual(H.view({ Interrupt: { ...stop, at: 40 }, StopFailure: fail }, { status: 'idle' }).stopped.at, 40);
+  assert.deepEqual(H.view({ StopFailure: fail }, { status: 'idle', lastPromptAt: 31 }), none);
+  // A prompt: only while one is open, and not one an interrupt already closed.
+  const open = { status: 'waiting', waitingFor: 'permission prompt' };
+  assert.deepEqual(H.view({ PermissionRequest: ask }, open).ask, { at: 25, tool: 'Bash', what: 'npm test' });
+  assert.equal(H.view({ PermissionRequest: ask, Interrupt: stop }, open).ask.what, 'npm test');
+  assert.equal(H.view({ PermissionRequest: ask, Interrupt: { ...stop, at: 26 } }, open).ask, null);
+  assert.equal(H.view({ PermissionRequest: ask }, { status: 'waiting', waitingFor: 'input needed' }).ask, null);
+  assert.deepEqual(H.view({ PermissionRequest: { at: 1, tool_input: { file_path: '/a.txt' } } }, open).ask, { at: 1, tool: 'A tool', what: '/a.txt' });
+  assert.equal(H.view({ PermissionRequest: { at: 1, tool_name: 'WebFetch', tool_input: { url: 'https://x' } } }, open).ask.what, 'https://x');
+  assert.equal(H.view({ PermissionRequest: { at: 1, tool_name: 'X', tool_input: { description: 'd' } } }, open).ask.what, 'd');
+  assert.equal(H.view({ PermissionRequest: { at: 1, tool_name: 'X' } }, open).ask.what, '');
 });

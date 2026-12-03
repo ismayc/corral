@@ -5,6 +5,13 @@ in `package.json`.
 
 ## Unreleased
 
+- **Cards say why a turn ended (hooks step 3).** From the hook events, a
+  phone card whose Claude is waiting for you shows **You stopped it**,
+  **You said no to a permission prompt**, or **Stopped by** the session or
+  system that stopped it, and an **API error** tag in amber after a failed
+  turn. The tag goes when you send something. A permission prompt the Mac
+  could not read off the screen shows the tool and its command from the
+  hook, with an **Open to answer** button.
 - **Claude Code hooks in Corral's windows (step 1: recording).** Corral
   now starts `claude` with `--settings` and its own hook file, so only its
   windows run `scripts/corral-hook.js` on four events: a permission request
