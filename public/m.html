@@ -39,8 +39,12 @@
   button.primary { background:var(--fence); border-color:var(--fence); color:#fff; font-weight:600; }
   :focus-visible { outline:2px solid var(--lavender); outline-offset:1px; }
 
-  .view { position:fixed; inset:0; height:var(--vh); display:flex; flex-direction:column;
+  .view { position:fixed; inset:0; display:flex; flex-direction:column;
           padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  /* The view and the sheets shrink to the visible viewport (--vh) only while a text field has focus, the one
+     time the keyboard can be open. A --vh that iOS left at the keyboard-open height then cannot leave a black
+     band under the page once the field loses focus. */
+  html.kb .view { height:var(--vh); }
   header { display:flex; align-items:center; gap:10px; padding:10px 14px; min-height:52px;
            border-bottom:1px solid var(--rail); background:var(--panel); flex:none; }
   header h1 { font:700 20px/1.1 var(--brand); margin:0; letter-spacing:-.01em; }
@@ -131,7 +135,8 @@
   /* A sheet fills the part of the screen the keyboard leaves (--vh), not the whole layout viewport: iOS keeps
      the layout viewport full height under the keyboard, so a sheet held to its bottom went under the keyboard.
      A search sheet (.tall) keeps its top, and so its search box, near the top of the screen. */
-  .sheet { position:fixed; top:0; left:0; right:0; height:var(--vh); background:#0009; display:flex; align-items:flex-end; z-index:20; }
+  .sheet { position:fixed; top:0; left:0; right:0; height:100%; background:#0009; display:flex; align-items:flex-end; z-index:20; }
+  html.kb .sheet { height:var(--vh); }
   .sheet.tall .panel { height:88%; }
   .sheet.tall .sheetbody, .sheet.tall #projects { flex:1; min-height:0; }
   .sheet .panel { width:100%; max-height:88%; background:var(--panel); border-radius:18px 18px 0 0; display:flex; flex-direction:column;

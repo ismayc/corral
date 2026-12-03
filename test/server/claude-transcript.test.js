@@ -271,6 +271,9 @@ test('screenStatus returns the lines under the input box, or none without one', 
   const screen = ['● Done.', '', rule, '❯ ', rule, '  📁 notes · main', '', '  ⏵⏵ auto mode on (shift+tab to cycle)', '', ''];
   assert.deepEqual(srv.screenStatus(screen), ['  📁 notes · main', '  ⏵⏵ auto mode on (shift+tab to cycle)']);
   assert.deepEqual(srv.screenStatus(['no rule here', 'at all']), []);
+  // The background agents' list under the mode line is left out.
+  assert.deepEqual(srv.screenStatus([rule, '  main* · Opus 5.5', '  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage', '  ⏺ main', '  ◯ general-purpose · catch · opus · 18% · Build it']),
+    ['  main* · Opus 5.5', '  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage']);
   assert.deepEqual(srv.screenStatus([rule, ...Array.from({ length: 12 }, (_, i) => `line ${i}`)]).length, 8);
 });
 

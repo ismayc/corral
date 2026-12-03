@@ -24,7 +24,12 @@ in `package.json`.
 - **No black band at the bottom of the phone page.** The page took its
   height from the keyboard-open size when iOS did not report the keyboard
   closing. It now measures again when it comes back, when an input loses
-  focus, and when the window resizes.
+  focus, and when the window resizes. The page and its sheets also use that
+  measured height only while a text field has focus, the one time the
+  keyboard can be open, and the full screen at all other times.
+- **No subagent list in a window's status lines.** With background agents
+  running, Claude Code draws their list under the mode line. The phone no
+  longer shows those rows as status lines.
 - **Close a wrapped-up space in one click.** A window whose `/wrap-up`
   finished, with its work pushed (git shows no commit ahead of the upstream
   branch, or the folder is outside git), moves under **Wrapped up** on the

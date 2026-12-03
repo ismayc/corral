@@ -719,9 +719,12 @@ function screenMode(lines) {
 
 // Claude Code's status lines: everything drawn under the rule below its input box (a status line command's
 // output, then the mode line). While a permission prompt is open the input box is gone, so there are none.
+// With background agents running, Claude Code 2.1.332 and later draws their list under the mode line
+// ("⏺ main", "◯ general-purpose · catch · opus · 18% · ..."); those rows are left out.
+const AGENT_ROW = /^\s*[⏺◯●○◉]\s/;
 function screenStatus(lines) {
   const rule = lines.findLastIndex((l) => /^\s*─{20,}\s*$/.test(l));
-  return rule < 0 ? [] : lines.slice(rule + 1).filter((l) => l.trim()).slice(0, 8);
+  return rule < 0 ? [] : lines.slice(rule + 1).filter((l) => l.trim() && !AGENT_ROW.test(l)).slice(0, 8);
 }
 
 // Keys a card can send to a window without opening it. A fixed list; the page never names a key.

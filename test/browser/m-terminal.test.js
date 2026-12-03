@@ -285,6 +285,23 @@ test('a keyboard close that iOS never reports is caught when the page returns, a
   assert.deepEqual(logged, [['visibilitychange', 500, 844], ['pageshow', 844, 500], ['pageshow', 500, 844]]);
 });
 
+test('the page follows --vh only while a text field has focus', async () => {
+  const p = await phone([win('a')]);
+  const kb = () => p.doc.documentElement.classList.contains('kb');
+  const box = p.doc.createElement('input');
+  const tick = Object.assign(p.doc.createElement('input'), { type: 'checkbox' });
+  p.doc.body.append(box, tick);
+  box.focus();
+  assert.equal(kb(), true);
+  tick.focus(); // a checkbox opens no keyboard
+  assert.equal(kb(), false);
+  box.focus();
+  box.blur();
+  assert.equal(kb(), false);
+  p.doc.dispatchEvent(new p.window.FocusEvent('focusin')); // a focus with no element
+  assert.equal(kb(), false);
+});
+
 test('without a visual viewport the page keeps its CSS height', async () => {
   const p = await phone([], { visualViewport: null });
   assert.equal(p.doc.documentElement.style.getPropertyValue('--vh'), '');

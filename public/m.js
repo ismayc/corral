@@ -52,6 +52,10 @@ function recheckVh(why) {
   look();
   setTimeout(look, VH_SETTLE_MS);
 }
+// A text field with focus is when the keyboard can be open; only then do the view and sheets follow --vh (m.html).
+const typingIn = (el) => Boolean(el?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, [contenteditable="true"]'));
+document.addEventListener('focusin', (e) => document.documentElement.classList.toggle('kb', typingIn(e.target)));
+document.addEventListener('focusout', () => document.documentElement.classList.remove('kb'));
 if (vv) {
   vv.addEventListener('resize', setVh);
   for (const [target, type] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'focusout'], [window, 'resize']]) {
