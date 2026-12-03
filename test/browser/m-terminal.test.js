@@ -255,6 +255,36 @@ test('the page follows the visible viewport when the keyboard opens', async () =
   assert.ok(fit.fits > before);
 });
 
+test('a keyboard close that iOS never reports is caught when the page returns, and logged', async () => {
+  const sent = [];
+  const p = await phone([win('a')], { routes: { 'POST /api/clientlog': (req) => { sent.push(...req.body.events); return {}; } } });
+  const vv = p.window.visualViewport;
+  const vh = () => p.doc.documentElement.style.getPropertyValue('--vh');
+  vv.height = 500;
+  vv.dispatchEvent(new p.window.Event('resize'));
+  assert.equal(vh(), '500px');
+  // Focus moving between inputs, with no change in height, changes nothing.
+  p.window.dispatchEvent(new p.window.Event('focusout'));
+  await new Promise((r) => setTimeout(r, 350));
+  assert.equal(vh(), '500px');
+  // The keyboard closes with no resize event; the page comes back.
+  vv.height = 844;
+  p.doc.dispatchEvent(new p.window.Event('visibilitychange'));
+  assert.equal(vh(), '844px');
+  await new Promise((r) => setTimeout(r, 350));
+  // iOS reports the old height first, then settles after the page shows.
+  vv.height = 500;
+  p.window.dispatchEvent(new p.window.Event('pageshow'));
+  assert.equal(vh(), '500px');
+  vv.height = 844;
+  await new Promise((r) => setTimeout(r, 350));
+  assert.equal(vh(), '844px');
+  p.window.dispatchEvent(new p.window.Event('resize'));
+  await new Promise((r) => setTimeout(r, 2100));
+  const logged = sent.filter((e) => e.kind === 'vh').map(({ why, was, now }) => [why, was, now]);
+  assert.deepEqual(logged, [['visibilitychange', 500, 844], ['pageshow', 844, 500], ['pageshow', 500, 844]]);
+});
+
 test('without a visual viewport the page keeps its CSS height', async () => {
   const p = await phone([], { visualViewport: null });
   assert.equal(p.doc.documentElement.style.getPropertyValue('--vh'), '');

@@ -29,14 +29,35 @@ $('#toast').onclick = () => {
 };
 
 // iOS shrinks the visual viewport, not the layout one, when the keyboard opens; follow it.
+// iOS can skip the resize when the keyboard closes (the page went to the background, or dictation
+// ended), which left the page at the keyboard-open height with a black band below it. So measure
+// again when the page comes back, an input loses focus, or the window resizes, and once more after
+// iOS settles. A height that changed without a resize is logged, to show how often it happens.
 const vv = window.visualViewport;
+const VH_SETTLE_MS = 300;
+let vhSet = 0;
 function setVh() {
   if (!vv) return;
-  document.documentElement.style.setProperty('--vh', `${vv.height}px`);
+  vhSet = vv.height;
+  document.documentElement.style.setProperty('--vh', `${vhSet}px`);
   window.scrollTo(0, 0);
   if (current) requestAnimationFrame(() => current.fit.fit());
 }
-vv?.addEventListener('resize', setVh);
+function recheckVh(why) {
+  const look = () => {
+    if (vv.height === vhSet) return;
+    clientLog('vh', { why, was: vhSet, now: vv.height, inner: window.innerHeight });
+    setVh();
+  };
+  look();
+  setTimeout(look, VH_SETTLE_MS);
+}
+if (vv) {
+  vv.addEventListener('resize', setVh);
+  for (const [target, type] of [[document, 'visibilitychange'], [window, 'pageshow'], [window, 'focusout'], [window, 'resize']]) {
+    target.addEventListener(type, () => recheckVh(type));
+  }
+}
 
 const home = (p) => p?.replace(/^\/Users\/[^/]+/, '~') || '';
 function ago(ms) {
