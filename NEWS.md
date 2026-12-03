@@ -5,6 +5,20 @@ in `package.json`.
 
 ## Unreleased
 
+- **Battery warnings for the MacBook.** While the Mac runs on battery, the
+  phone gets a notification at 25% and at 10%, through Web Push and ntfy,
+  even when you are at the Mac. At 5%, each window whose Claude is working
+  or waiting gets a **Was working at 5% battery** tag on its phone card,
+  and one notification names them. The tag goes when that Claude starts a
+  new turn. The phone's home line shows **on battery** and the percent, and
+  a window's header shows the battery at 25% or less. A Mac at 1% sleeps;
+  it does not shut down, and Corral and Claude Code go on after it wakes.
+  The new **The Mac runs low on battery** notification setting turns the
+  warnings off.
+- **No black band at the bottom of the phone page.** The page took its
+  height from the keyboard-open size when iOS did not report the keyboard
+  closing. It now measures again when it comes back, when an input loses
+  focus, and when the window resizes.
 - **Close a wrapped-up space in one click.** A window whose `/wrap-up`
   finished, with its work pushed (git shows no commit ahead of the upstream
   branch, or the folder is outside git), moves under **Wrapped up** on the

@@ -249,7 +249,7 @@ test('start scrubs tmux, adopts live windows, queues lost ones for restore, and 
   assert.ok(h.srv.state.push.publicKey);
   assert.equal(fs.existsSync(path.join(d('uploads'), 'photo-old.png')), false);
   assert.deepEqual([...h.srv.ledger.keys()].sort(), ['/saved', '/work/proj']);
-  assert.deepEqual(timers.map((x) => x[1]), [30000, 3000, 6 * 3600000, 30000, 60000, 60000]); // the last: windows closed until a date
+  assert.deepEqual(timers.map((x) => x[1]), [30000, 3000, 6 * 3600000, 30000, 60000, 60000, 60000]); // the last two: windows closed until a date, the battery
   assert.match(out.logs.at(-1), /^Corral listening on http:\/\/127\.0\.0\.1:\d+ \(tmux corral\)$/);
   assert.equal(typeof handlers.SIGINT, 'function');
   assert.equal(handlers.SIGTERM, handlers.SIGINT);

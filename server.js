@@ -25,6 +25,7 @@ const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
+const batteryLib = require('./lib/battery');
 const transcriptsLib = require('./lib/transcripts');
 const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
@@ -331,7 +332,8 @@ function adoptSessions() {
 }
 
 function publicSession(s) {
-  return { id: s.id, cwd: s.cwd, label: s.label, space: s.space, exited: s.exited, created: s.created, persistent: s.tmux, remote: Boolean(s.remote), summoned: s.summoned || 0 };
+  return { id: s.id, cwd: s.cwd, label: s.label, space: s.space, exited: s.exited, created: s.created, persistent: s.tmux, remote: Boolean(s.remote), summoned: s.summoned || 0,
+    lowBattery: s.lowBattery ? { at: s.lowBattery.at, pct: s.lowBattery.pct } : null };
 }
 
 // Project ledger: every project folder herdr has ever shown this server, so a closed space
@@ -1630,8 +1632,8 @@ function loadPush() {
   }
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
-  // context and limits: the early warnings in lib/alerts.js.
-  push.prefs = { turn: true, permission: true, away: true, awake: true, context: true, limits: true, ...push.prefs };
+  // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
+  push.prefs = { turn: true, permission: true, away: true, awake: true, context: true, limits: true, battery: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -1685,6 +1687,8 @@ function watchWindows() {
   let rows;
   try { rows = overview({ screens: false }); } catch { return; }
   const live = rows.filter((w) => !w.exited);
+  liveRows = live;
+  clearBatteryMarks(live);
   runQueue(live);
   keepAwake(push.prefs.awake && live.some((w) => w.claude?.status === 'busy' || w.claude?.status === 'waiting'));
   let mutedChanged = false;
@@ -1741,6 +1745,43 @@ function earlyWarnings(live, now = Date.now()) {
   return found.filter((e) => (e.kind === 'context' ? push.prefs.context : push.prefs.limits));
 }
 const ntfy = ntfyLib.createNtfy(path.join(DATA_DIR, 'ntfy.json'));
+
+// The MacBook's battery (lib/battery.js): a warning at 25% and 10% while it runs on battery, and at 5% a mark on
+// each window whose Claude is working or waiting. Checked every minute, whether or not a phone is subscribed.
+// The warnings ignore the "away" setting: a forgotten charger drains the battery while the Mac is in use too.
+let battery = null; // { pct, onBattery } from the last check, or null with no battery
+let liveRows = []; // the live windows watchWindows saw last
+const batteryWatch = batteryLib.createBatteryWatch();
+function checkBattery(now = Date.now()) {
+  try { battery = batteryLib.parse(cp.execFileSync('/usr/bin/pmset', ['-g', 'batt'], { encoding: 'utf8', timeout: 3000 })); } catch { battery = null; }
+  const { events, mark } = batteryWatch.step(battery);
+  if (mark) {
+    const labels = [];
+    for (const w of liveRows) {
+      const s = sessions.get(w.id);
+      if (!s || !['busy', 'waiting'].includes(w.claude?.status)) continue;
+      s.lowBattery = { at: now, pct: battery.pct, idle: w.claude.status !== 'busy' };
+      labels.push(w.label);
+    }
+    events.push(batteryLib.markEvent(battery.pct, labels));
+  }
+  if (!push.prefs.battery) return events;
+  for (const { kind, brief, ...e } of events) {
+    pushAll(e);
+    ntfy.send({ title: e.title, brief, tag: kind });
+  }
+  return events;
+}
+// A window keeps its mark until its Claude starts a new turn: it has to stop working (or be waiting) once,
+// and then work again.
+function clearBatteryMarks(live) {
+  for (const w of live) {
+    const s = sessions.get(w.id);
+    if (!s?.lowBattery) continue;
+    if (w.claude?.status !== 'busy') s.lowBattery.idle = true;
+    else if (s.lowBattery.idle) delete s.lowBattery;
+  }
+}
 // Scheduled `claude -p` runs on this Mac and the Macs named in job-hosts (lib/jobs.js).
 const JOB_HOSTS_FILE = process.env.CORRAL_JOB_HOSTS_FILE || path.join(os.homedir(), '.config', 'corral', 'job-hosts');
 // This Mac's name: the one Tailscale knows it by, else its host name.
@@ -2404,7 +2445,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url.pathname === '/api/overview' && req.method === 'GET') {
-    return send(res, 200, { machine: thisMacName(), sessions: overview(), limits: limits.read(LIMITS_FILE) });
+    return send(res, 200, { machine: thisMacName(), sessions: overview(), limits: limits.read(LIMITS_FILE), battery });
   }
   if (url.pathname === '/api/locate' && req.method === 'GET') {
     // Says where files are on the Mac, so only the Mac's own page may ask.
@@ -2589,7 +2630,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'away', 'awake', 'context', 'limits']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'away', 'awake', 'context', 'limits', 'battery']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -2703,6 +2744,8 @@ function start(port = PORT) {
   setTimeout(convIndex.refresh, 5000).unref(); // the first read of every transcript takes seconds
   setTimeout(reopenDue, 20000).unref(); // a window whose time came while Corral was down opens soon after it starts
   setInterval(reopenDue, 60000).unref();
+  checkBattery();
+  setInterval(checkBattery, 60000).unref();
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -2726,6 +2769,8 @@ module.exports = {
     get watchPrimed() { return watchPrimed; },
     get alerts() { return alerts; },
     get alertsAt() { return alertsAt; }, set alertsAt(v) { alertsAt = v; },
+    get battery() { return battery; },
+    get liveRows() { return liveRows; }, set liveRows(v) { liveRows = v; },
     set rootCache(v) { rootCache = v; },
   },
   constants: { PORT, TMUX, TMUX_SOCKET, TS_BIN, HERDR, DATA_DIR, CLAUDE_DIR, SESSION_PREFIX, UPLOAD_DIR, REPOS_DIR },
@@ -2735,7 +2780,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

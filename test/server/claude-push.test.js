@@ -17,7 +17,7 @@ test('loadPush makes a P-256 key pair, default prefs, and saves them', () => {
   const { srv, home } = loadServer();
   srv.loadPush();
   const p = srv.state.push;
-  assert.deepEqual(p.prefs, { turn: true, permission: true, away: true, awake: true, context: true, limits: true });
+  assert.deepEqual(p.prefs, { turn: true, permission: true, away: true, awake: true, context: true, limits: true, battery: true });
   assert.deepEqual([p.subs, p.muted], [[], {}]);
   const pub = Buffer.from(p.publicKey, 'base64url');
   assert.equal(pub.length, 65);
@@ -40,7 +40,7 @@ test('loadPush keeps the saved key, subscriptions, and settings, and fills in wh
   assert.equal(p.publicKey, saved.publicKey);
   assert.deepEqual(p.privateKey, saved.privateKey);
   assert.deepEqual(p.subs, saved.subs);
-  assert.deepEqual(p.prefs, { turn: false, permission: true, away: true, awake: true, context: true, limits: true, extra: 1 });
+  assert.deepEqual(p.prefs, { turn: false, permission: true, away: true, awake: true, context: true, limits: true, battery: true, extra: 1 });
   assert.deepEqual(p.muted, { s1: true });
 });
 

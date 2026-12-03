@@ -289,7 +289,12 @@ function took(since) {
   return m < 1 ? 'just started' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 // The terminal's subtitle: status, mode, and folder.
-const termSub = (w) => [statusOf(w).text, w.claude?.mode ? modeName(w.claude.mode) : null, home(w.cwd)].filter(Boolean).join(' · ');
+// The Mac's battery while it runs on battery, from /api/overview (lib/battery.js on the Mac), or null. The home
+// screen always shows it; a window's header shows it only when it is low, as there is little room there.
+let battery = null;
+const LOW_BATTERY = 25;
+const lowBattery = () => (battery && battery.pct <= LOW_BATTERY ? `Mac battery ${battery.pct}%` : null);
+const termSub = (w) => [lowBattery(), statusOf(w).text, w.claude?.mode ? modeName(w.claude.mode) : null, home(w.cwd)].filter(Boolean).join(' · ');
 const modeName = (m) => (/mode$|edits$/.test(m) ? m : `${m} mode`).replace(/^./, (c) => c.toUpperCase());
 
 // Stop (Esc) and next mode (Shift-Tab), sent without opening the window.
@@ -531,7 +536,9 @@ async function refresh() {
     return;
   }
   $('#home').classList.remove('offline');
-  $('#machine').textContent = `on ${o.machine}`;
+  battery = o.battery?.onBattery ? o.battery : null;
+  $('#machine').textContent = `on ${o.machine}${battery ? ` · on battery, ${battery.pct}%` : ''}`;
+  $('#machine').classList.toggle('low', Boolean(battery && battery.pct <= LOW_BATTERY));
   limitsStrip.paint(limitsEl, o.limits);
   windows = o.sessions.filter((s) => !s.exited);
   await loadTodo();
@@ -585,6 +592,8 @@ function renderList() {
       busy ? h('button', { class: 'stop', onclick: (e) => { stop(e); cardKey(w, 'stop'); } }, 'Stop') : null,
       w.claude?.mode ? h('span', { class: 'tag' }, modeName(w.claude.mode)) : null,
       w.muted ? h('span', { class: 'tag' }, 'Muted') : null,
+      // Working or waiting when the Mac's battery reached 5%: look at it after the Mac wakes. Cleared when Claude starts a new turn.
+      w.lowBattery ? h('span', { class: 'tag low' }, `Was working at ${w.lowBattery.pct}% battery, ${ago(w.lowBattery.at)}`) : null,
       rank === 7 ? h('button', { class: 'tag wclose', 'aria-label': `Close ${w.label}`, onclick: (e) => { stop(e); wrappedCloseSheet(w); } }, 'Close') : null,
       w.queued ? h('button', { class: 'tag use', 'aria-label': `Queued prompts for ${w.label}`, onclick: (e) => { stop(e); queueSheet(w); } }, `${w.queued} queued`) : null,
       w.claude?.usage ? h('button', { class: 'tag use', 'aria-label': `Token use for ${w.label}`, onclick: (e) => { stop(e); usageSheet(w); } }, window.CorralUsage.text(w.claude.usage, { cost: costOn })) : null,
@@ -1463,6 +1472,7 @@ async function renderNotify() {
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 160k tokens. Claude Code auto-compacts at about 200k.'),
       pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 80%.'),
+      pref('battery', 'The Mac runs low on battery', 'At 25%, 10%, and 5% on battery. Sent even when you are at the Mac.'),
       pref('away', 'Only when I am away from the Mac', 'Nothing is sent while the Mac has been used in the last 2 minutes.'),
       h('div', { class: 'btns' },
         h('button', { onclick: () => api('/api/push/test', { method: 'POST', body: { endpoint: sub.endpoint } })

@@ -77,6 +77,7 @@
   .card.need { box-shadow:0 0 0 1px var(--idle); }
   #home.offline .card { border-color:var(--blocked); box-shadow:none; }
   #home.offline #machine { color:#ffb4ad; }
+  #machine.low { color:var(--working); }
   #tdot { width:9px; height:9px; border-radius:50%; flex:none; background:var(--unknown); margin:0 -2px 0 2px; }
   #tdot.working { background:var(--working); } #tdot.idle { background:var(--idle); } #tdot.blocked { background:var(--blocked); }
   /* A permission prompt: what Claude asks to do, and its answers. */
@@ -198,6 +199,7 @@
   .card .summary ul { margin:0; padding-left:18px; }
   .card .tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center; }
   .card .tag { font-size:12px; color:var(--muted); border:1px solid var(--rail); border-radius:99px; padding:2px 9px; }
+  .card .tag.low { color:var(--working); border-color:var(--working); }
   #notifybody .topic { font-family:ui-monospace, Menlo, monospace; font-size:13px; overflow-wrap:anywhere; }
   #notifybody .topic a { color:var(--lavender); }
   .jrefresh { margin-bottom:6px; }
