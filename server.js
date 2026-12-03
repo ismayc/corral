@@ -26,6 +26,7 @@ const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
 const batteryLib = require('./lib/battery');
+const hooksLib = require('./lib/hooks');
 const transcriptsLib = require('./lib/transcripts');
 const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
@@ -201,8 +202,10 @@ const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 // `resume` comes only from Corral's own restore file, after resumableId() has checked it.
 // `prompt` is an opening message for Claude Code, given on its command line (a tool such as
 // mail-triager starts a window with the task already stated).
+// Once start() has written Corral's hook settings (lib/hooks.js), each claude gets them with --settings.
 function programFor(agent, resume, prompt) {
-  const program = resume ? `claude --resume ${resume}` : AGENTS[agent] || null;
+  let program = resume ? `claude --resume ${resume}` : AGENTS[agent] || null;
+  if (program && hooksOn) program = program.replace(/^claude\b/, `claude --settings ${shq(HOOKS_SETTINGS)}`);
   return program && prompt ? `${program} ${shq(prompt)}` : program;
 }
 // The program runs in an interactive login shell (-lic), the shell a terminal gives, so it gets the PATH
@@ -576,6 +579,21 @@ function writeJson(file, data) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 });
   fs.renameSync(tmp, file);
+}
+// Corral's Claude Code hooks (lib/hooks.js): the settings file its windows' claude gets, and where the events go.
+const HOOKS_DIR = path.join(DATA_DIR, 'hooks');
+const HOOKS_SETTINGS = path.join(DATA_DIR, 'hooks-settings.json');
+let hooksOn = false;
+function installHooks() {
+  try {
+    writeJson(HOOKS_SETTINGS, hooksLib.settings(process.execPath, path.join(__dirname, 'scripts', 'corral-hook.js')));
+    hooksOn = true;
+  } catch (e) {
+    console.error('hook settings not written:', e.message);
+    hooksOn = false;
+  }
+  hooksLib.prune(HOOKS_DIR);
+  return hooksOn;
 }
 function readJsonFile(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -2741,6 +2759,7 @@ function start(port = PORT) {
   loadCategories();
   loadOpenWith();
   loadPush();
+  installHooks(); // before autoRestore, so the windows it reopens get the hooks
   autoRestore(); // after loadPush, so the phone hears about it
   setInterval(watchWindows, 3000).unref();
   pruneUploads();
@@ -2779,6 +2798,7 @@ module.exports = {
     get alerts() { return alerts; },
     get alertsAt() { return alertsAt; }, set alertsAt(v) { alertsAt = v; },
     get battery() { return battery; },
+    set hooksOn(v) { hooksOn = v; },
     get liveRows() { return liveRows; }, set liveRows(v) { liveRows = v; },
     set rootCache(v) { rootCache = v; },
   },
@@ -2789,7 +2809,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

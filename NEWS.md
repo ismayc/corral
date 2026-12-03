@@ -5,6 +5,15 @@ in `package.json`.
 
 ## Unreleased
 
+- **Claude Code hooks in Corral's windows (step 1: recording).** Corral
+  now starts `claude` with `--settings` and its own hook file, so only its
+  windows run `scripts/corral-hook.js` on four events: a permission request
+  (the tool and its exact input), an interrupt (who stopped the turn and
+  why), a turn that failed on an API error, and a compact. Each event goes
+  to `~/.local/share/corral/hooks/<session>.jsonl`, and files older than 14
+  days are deleted. The hook prints nothing, so it never answers a prompt.
+  Open windows get it the next time they start or resume. The phone does
+  not show these events yet.
 - **The auto-compact warning follows Claude Code.** Claude Code 2.1.334
   moved auto-compact toward 400K tokens on most 1M models, so the fixed
   160k warning came too early. The line is now 80% of the lowest point
