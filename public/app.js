@@ -285,6 +285,22 @@ function setFocus(id) {
   open.get(id)?.term.focus();
 }
 
+// Diagnostic, December 4, 2026: the first click into this page from another app left the last window
+// selected. These client-log lines show what the page saw: the page getting focus, each click event in the
+// 3 seconds after it (or while the page has no focus), and which window holds the keyboard after the click.
+let pageFocusAt = 0;
+const keyOwner = () => [...open.values()].find((w) => w.el.contains(document.activeElement))?.info.id ?? null;
+window.addEventListener('focus', () => { pageFocusAt = Date.now(); clientLog('pagefocus', { selected: focusedId, keys: keyOwner() }); });
+for (const type of ['pointerdown', 'mousedown', 'click']) {
+  document.addEventListener(type, (e) => {
+    const since = Date.now() - pageFocusAt;
+    if (document.hasFocus() && since > 3000) return;
+    const win = [...open.values()].find((w) => w.el.contains(e.target))?.info.id ?? null;
+    clientLog('firstclick', { type, win, row: e.target.closest?.('.space')?.dataset.id ?? null, since, hasFocus: document.hasFocus() });
+    if (type === 'click') setTimeout(() => clientLog('afterclick', { selected: focusedId, keys: keyOwner() }), 250);
+  }, true);
+}
+
 // quiet: a window started elsewhere goes straight to the bottom bar and does not take the keyboard.
 // ---- Files and folders dropped on a window: the browser never sees a dropped file's path on the Mac, only
 // its name, size, and modified time. The server finds it from those (see locateFile) and its path is pasted,
