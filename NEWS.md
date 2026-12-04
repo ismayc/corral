@@ -5,6 +5,19 @@ in `package.json`.
 
 ## Unreleased
 
+- **The phone page updates itself.** A page added to the Home Screen kept
+  running the code it loaded until it was closed. The phone page now asks
+  for Corral's page version each time it comes back into view, and reloads
+  when the version changed. It reloads only on the list, with no sheet
+  open and nothing typed; otherwise it waits until you go back to the list.
+  Each reload goes to the client log.
+- **Chat in a new window is empty, not an error.** Claude Code writes no
+  transcript until the first prompt, so the phone's Chat said "Could not
+  read the conversation" and asked again every 3 seconds, with a 404 each
+  time. The server now answers with an empty conversation.
+- **A low battery lets the Mac sleep.** On battery at 10% or less, Corral
+  stops keeping the Mac awake while Claude works, so the Mac can sleep
+  sooner and keep the charge it has left. The 10% warning says so.
 - **Cards say why a turn ended (hooks step 3).** From the hook events, a
   phone card whose Claude is waiting for you shows **You stopped it**,
   **You said no to a permission prompt**, or **Stopped by** the session or

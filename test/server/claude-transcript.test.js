@@ -165,12 +165,13 @@ test('typedText gives an empty string for content that is neither text nor a lis
   for (const v of [undefined, null, 5, { type: 'text', text: 'x' }]) assert.equal(srv.typedText(v), '');
 });
 
-test('conversation says so when Claude is not running or has no transcript', () => {
+test('conversation says so when Claude is not running, and is empty before the first prompt', () => {
   const c = setup();
   const s = c.open('a');
   assert.deepEqual(c.srv.conversation(s), { status: 409, error: 'Claude Code is not running in this window' });
   c.claude(s);
-  assert.deepEqual(c.srv.conversation(s), { status: 404, error: 'no transcript yet' });
+  const r = c.srv.conversation(s);
+  assert.deepEqual([r.status, r.items, r.cut], [200, [], false]);
 });
 
 test('conversation lists what you typed and what Claude wrote, oldest first, without tool calls', () => {

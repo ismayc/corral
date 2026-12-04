@@ -982,14 +982,15 @@ function typedText(content) {
 function conversation(s) {
   const c = windowClaude(s);
   if (!c) return { status: 409, error: 'Claude Code is not running in this window' };
+  // Claude Code writes no transcript until the first prompt, so a new window has an empty conversation, not a
+  // missing one (the phone asked every 3 s and got a 404 for the first minute of each new window).
   const file = transcriptFile(c);
-  if (!file) return { status: 404, error: 'no transcript yet' };
   const MAX = 64 * 1024 * 1024;
-  const items = conversationItems(tailLines(file, MAX));
+  const items = file ? conversationItems(tailLines(file, MAX)) : [];
   // While a prompt or question is open the input box is gone, and the lines under the last rule are its own.
   const screen = s.tmux && !c.waitingFor ? screenLines(s.id) : null;
   return {
-    status: 200, items: items.slice(-300), cut: items.length > 300 || fs.statSync(file).size > MAX,
+    status: 200, items: items.slice(-300), cut: items.length > 300 || (file ? fs.statSync(file).size > MAX : false),
     claude: c.status, statusLines: screen ? screenStatus(screen) : [],
   };
 }
@@ -1714,7 +1715,8 @@ function watchWindows() {
   liveRows = live;
   clearBatteryMarks(live);
   runQueue(live);
-  keepAwake(push.prefs.awake && live.some((w) => w.claude?.status === 'busy' || w.claude?.status === 'waiting'));
+  // Not on a low battery (lib/battery.js SLEEP_AT): a Mac kept awake there runs out sooner.
+  keepAwake(push.prefs.awake && !batteryLib.letSleep(battery) && live.some((w) => w.claude?.status === 'busy' || w.claude?.status === 'waiting'));
   let mutedChanged = false;
   for (const id of Object.keys(push.muted)) if (!live.some((w) => w.id === id)) { delete push.muted[id]; mutedChanged = true; }
   if (mutedChanged) savePush();

@@ -30,9 +30,37 @@ test('each warning fires once per stretch on battery, and power starts over', ()
   const [e] = w.step({ pct: 7, onBattery: true }).events;
   assert.deepEqual(e, {
     kind: 'battery', brief: "The Mac's battery is at 7%.", title: 'Mac battery at 7%',
-    body: 'The Mac is on battery. Connect it to power. It sleeps at about 1%, and Corral and Claude Code stop until it wakes.',
+    body: 'The Mac is on battery. Connect it to power. Corral no longer keeps it awake. It sleeps at about 1%, and Corral and Claude Code stop until it wakes.',
     tag: 'battery', url: '/m',
   });
+});
+
+test('Corral lets the Mac sleep on battery at 10% or less', () => {
+  assert.equal(batteryLib.letSleep({ pct: 11, onBattery: true }), false);
+  assert.equal(batteryLib.letSleep({ pct: 10, onBattery: true }), true);
+  assert.equal(batteryLib.letSleep({ pct: 3, onBattery: false }), false);
+  assert.equal(batteryLib.letSleep(null), false);
+  const w = batteryLib.createBatteryWatch();
+  assert.doesNotMatch(w.step({ pct: 25, onBattery: true }).events[0].body, /no longer keeps/);
+});
+
+test('the server stops keeping the Mac awake on a low battery', () => {
+  const c = mac();
+  c.claude(c.open('busy one'), { status: 'busy' });
+  c.srv.state.push.prefs.awake = true;
+  const spawn = mock.method(require('child_process'), 'spawn', () => ({ on() {}, kill() {} }));
+  c.set(10, 'Battery Power');
+  c.srv.checkBattery();
+  c.srv.watchWindows();
+  assert.equal(spawn.mock.callCount(), 0);
+  c.set(11, 'Battery Power');
+  c.srv.checkBattery();
+  c.srv.watchWindows();
+  assert.equal(spawn.mock.callCount(), 1);
+  c.set(10, 'Battery Power');
+  c.srv.checkBattery();
+  c.srv.watchWindows();
+  assert.equal(c.srv.state.caffeinate, null);
 });
 
 test('the mark comes once at 5%, and again only after power', () => {

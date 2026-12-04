@@ -921,7 +921,34 @@ function backHome() {
   closeTerm();
   $('#termview').hidden = true; $('#histview').hidden = true; $('#diffview').hidden = true; closeMd(); $('#home').hidden = false;
   refresh();
+  reloadIfStale();
 }
+
+// A page added to the Home Screen keeps the scripts it loaded until it is closed, so after a change to
+// Corral's page files the phone ran the old code (December 3, 2026). The page records GET /api/version when
+// it loads and asks again each time it comes into view. When the answer changed, it reloads, but only on the
+// list with no sheet open and nothing typed, so a reload loses nothing; else it waits for that moment
+// (backHome). Each reload goes to the client log on the next load.
+let pageVersion = null;
+let pageStale = false;
+async function checkVersion() {
+  let v;
+  try { v = (await (await fetch('/api/version')).json()).version; } catch { return; }
+  if (!v) return;
+  if (pageVersion === null) pageVersion = v;
+  else if (v !== pageVersion) { pageStale = v; reloadIfStale(); }
+}
+function reloadIfStale() {
+  if (!pageStale || current || $('#home').hidden || [...document.querySelectorAll('.sheet')].some((s) => !s.hidden)) return;
+  if ($('#msg').value || $('#q').value || document.activeElement.matches('input, textarea')) return;
+  sessionStorage.setItem('corral.m.reloaded', JSON.stringify({ from: pageVersion, to: pageStale }));
+  pageStale = false;
+  location.reload();
+}
+const reloaded = JSON.parse(sessionStorage.getItem('corral.m.reloaded')); // only this page writes it
+sessionStorage.removeItem('corral.m.reloaded');
+if (reloaded) clientLog('reloaded', reloaded);
+checkVersion();
 $('#back').onclick = () => history.back();
 window.addEventListener('popstate', () => {
   if ((!$('#histview').hidden || !$('#diffview').hidden || !$('#mdview').hidden) && current) {
@@ -939,6 +966,7 @@ document.addEventListener('visibilitychange', () => {
   loadQuick();
   if (current && current.ws?.readyState !== 1) connect();
   lookForTap();
+  checkVersion();
 });
 
 function setFont(n) {

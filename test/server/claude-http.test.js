@@ -201,7 +201,8 @@ test('GET /api/sessions/:id/conversation returns the conversation, or why there 
   const url = `/api/sessions/${s.id}/conversation`;
   assert.equal((await req('GET', url)).status, 409);
   const id = c.claude(s, { status: 'idle' });
-  assert.equal((await req('GET', url)).status, 404);
+  const empty = await req('GET', url); // no transcript before the first prompt
+  assert.deepEqual([empty.status, empty.json.items], [200, []]);
   c.transcript(id, [{ type: 'user', timestamp: 't', message: { content: 'hi' } }]);
   const r = await req('GET', url);
   assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [] }]);
