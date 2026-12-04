@@ -2042,8 +2042,24 @@ async function watchStatus() {
       else if (was === 'busy' && now === 'idle') notify(`${s.label}: your turn`, 'Claude finished and is waiting for you.', id);
     }
   }
-  if (relayout) { layout(); arrange(); } else if (orderKey(openFirst(shownSpaces(drawn.q))) !== drawn.order) arrange(); // a window moved up the list
+  if (relayout) layout();
+  if (relayout || orderKey(openFirst(shownSpaces(drawn.q))) !== drawn.order) arrangeUnlessHeld(); // a window moved up the list
 }
+
+// The status check does not reorder the space list while the pointer is on it: a row that moved between a look
+// and a click opened a different space, and one that moved between the press and the release ignored the click.
+// The held reorder happens when the pointer leaves the list.
+let listHeld = false;
+let heldArrange = false;
+function arrangeUnlessHeld() {
+  if (listHeld) heldArrange = true;
+  else arrange();
+}
+$('#spaces').addEventListener('pointerenter', () => { listHeld = true; });
+$('#spaces').addEventListener('pointerleave', () => {
+  listHeld = false;
+  if (heldArrange) { heldArrange = false; arrange(); }
+});
 
 // What a window is doing, as a color and a line to hover: yellow while Claude works, green when it is your
 // turn (finished, or asking), blue when it finished a /wrap-up with nothing typed since, red when the window

@@ -446,6 +446,37 @@ test('Open windows lists the latest change first: a Claude status change, or a s
   assert.deepEqual(p.secs(), ['Open windows (3)', 'All spaces (1)']);
 });
 
+test('the list does not reorder under the pointer: a held reorder happens when the pointer leaves', async () => {
+  const now = { sessions: [status('a', { claude: { status: 'idle', since: 1000 } }), status('b', { claude: { status: 'idle', since: 5000 } })] };
+  const p = await start({ routes: {
+    'GET /api/herdr': { available: true, spaces: [space('a'), space('b'), space('c')] },
+    'GET /api/sessions': { sessions: [session('a'), session('b')] },
+    'GET /api/overview': () => now,
+  } });
+  const poll = async () => { p.tick(3000); await flush(); };
+  await poll();
+  assert.deepEqual(p.rowNames(), ['b', 'a', 'c']);
+  const box = p.$('#spaces');
+  const pointer = (type) => box.dispatchEvent(new p.window.Event(type));
+  pointer('pointerenter');
+  now.sessions[0] = status('a', { claude: { status: 'busy', since: 8000 } });
+  await poll();
+  assert.deepEqual(p.rowNames(), ['b', 'a', 'c'], 'a row does not move while the pointer is on the list');
+  now.sessions = [now.sessions[0]];
+  await poll();
+  assert.deepEqual(p.rowNames(), ['b', 'a', 'c'], 'a window closed elsewhere waits too');
+  pointer('pointerleave');
+  assert.deepEqual(p.rowNames(), ['a', 'b', 'c']);
+  assert.deepEqual(p.secs(), ['Open windows (1)', 'All spaces (2)']);
+  // A leave with nothing held changes nothing.
+  let moved = 0;
+  new p.window.MutationObserver((m) => { moved += m.length; }).observe(box, { childList: true });
+  pointer('pointerenter');
+  pointer('pointerleave');
+  await flush();
+  assert.equal(moved, 0);
+});
+
 test('windows last cleared with /clear sit under Parked windows, below Open windows, and move back when used', async () => {
   const now = { sessions: [status('a', { claude: { status: 'idle', since: 9000, cleared: true } }), status('b', { claude: { status: 'idle', since: 1000 } }),
     status('c', { claude: { status: 'idle', since: 3000, cleared: true } })] };

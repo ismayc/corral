@@ -5,6 +5,13 @@ in `package.json`.
 
 ## Unreleased
 
+- **The space list holds still under the pointer.** Open windows go by
+  their latest change, and the status check reordered the list every few
+  seconds. A row that moved just before a click opened a different space,
+  and one that moved during the click ignored it. This was most likely just
+  after coming back from another app, when many windows had changed. The
+  Mac page now holds the order while the pointer is on the list, and
+  reorders it when the pointer leaves.
 - **The phone page updates itself.** A page added to the Home Screen kept
   running the code it loaded until it was closed. The phone page now asks
   for Corral's page version each time it comes back into view, and reloads
