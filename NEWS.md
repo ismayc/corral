@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **One click from another app selects the window.** Chrome on the Mac
+  keeps the click that brings it back from another app, so that click left
+  the last window selected and a second click was needed. When the Mac page
+  gets focus within a second of the pointer moving onto another window, it
+  now selects that window. Coming back with Cmd-Tab changes nothing. The
+  client log records each such return.
 - **The space list holds still under the pointer.** Open windows go by
   their latest change, and the status check reordered the list every few
   seconds. A row that moved just before a click opened a different space,

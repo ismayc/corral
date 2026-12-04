@@ -35,6 +35,31 @@ test('a click soon after the page gets focus is logged, with the window that hol
   assert.ok('keys' in after);
 });
 
+test('the page getting focus just after the pointer moved onto another window selects that window', async () => {
+  const p = await page();
+  const move = (el) => el.dispatchEvent(new p.window.MouseEvent('pointermove', { bubbles: true }));
+  const focus = () => p.window.dispatchEvent(new p.window.Event('focus'));
+  const selected = () => p.$$('#grid .win.focus .t').map((n) => n.textContent);
+  winEl(p, 'a').dispatchEvent(new p.window.MouseEvent('mousedown', { bubbles: true }));
+  assert.deepEqual(selected(), ['a']);
+  move(winEl(p, 'b').querySelector('.term'));
+  focus();
+  assert.deepEqual(selected(), ['b']);
+  assert.deepEqual(['was', 'selected', 'under'].map((k) => p.logs.at(-1)[k]), ['a', 'b', 'b']);
+  // The pointer on the selected window, or off every window, changes nothing.
+  focus();
+  assert.deepEqual(selected(), ['b']);
+  move(p.$('#filter'));
+  focus();
+  assert.deepEqual(selected(), ['b']);
+  // A pointer that stopped over window a more than a second ago (Cmd-Tab back) changes nothing.
+  move(winEl(p, 'a'));
+  const now = Date.now;
+  p.window.Date.now = globalThis.Date.now = () => now() + 1500;
+  try { focus(); } finally { globalThis.Date.now = now; }
+  assert.deepEqual(selected(), ['b']);
+});
+
 test('a click on a space row while the page has no focus is logged; a later click with focus is not', async () => {
   const p = await page();
   p.focusNow = false;

@@ -290,7 +290,22 @@ function setFocus(id) {
 // 3 seconds after it (or while the page has no focus), and which window holds the keyboard after the click.
 let pageFocusAt = 0;
 const keyOwner = () => [...open.values()].find((w) => w.el.contains(document.activeElement))?.info.id ?? null;
-window.addEventListener('focus', () => { pageFocusAt = Date.now(); clientLog('pagefocus', { selected: focusedId, keys: keyOwner() }); });
+// Chrome on the Mac does not pass the click that brings it back from another app to the page: the client log
+// of December 4, 2026 has a "pagefocus" line and no click on the window clicked. So when the page gets focus
+// within a second of the pointer moving onto another window, that window is selected, as the click meant.
+// Cmd-Tab back, with the pointer still, changes nothing.
+const MOVE_TO_FOCUS_MS = 1000;
+let lastMove = { at: 0, id: null };
+document.addEventListener('pointermove', (e) => {
+  lastMove = { at: Date.now(), id: [...open.values()].find((w) => w.el.contains(e.target))?.info.id ?? null };
+}, true);
+window.addEventListener('focus', () => {
+  pageFocusAt = Date.now();
+  const was = focusedId;
+  const ago = pageFocusAt - lastMove.at;
+  if (lastMove.id && lastMove.id !== focusedId && ago < MOVE_TO_FOCUS_MS) setFocus(lastMove.id);
+  clientLog('pagefocus', { was, selected: focusedId, keys: keyOwner(), under: lastMove.id, ago });
+});
 for (const type of ['pointerdown', 'mousedown', 'click']) {
   document.addEventListener(type, (e) => {
     const since = Date.now() - pageFocusAt;
