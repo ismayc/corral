@@ -720,7 +720,9 @@ function wrapState(cwd) {
 }
 
 const withKey = (p, claude) => (p ? { ...p, key: promptKey(claude) } : null);
-const withQuestionKey = (q, claude) => (q ? { ...q, key: questionKey(claude, q) } : null);
+// The key comes from the screen's words, as answerQuestion reads them again; the hook's event then fills in
+// the words the screen cut (lib/hooks.js fillQuestion).
+const withQuestionKey = (q, claude) => (q ? { ...hooksLib.fillQuestion(q, hookLog.latest(claude.sessionId).PermissionRequest), key: questionKey(claude, q) } : null);
 
 // With `styled`, the lines keep their color codes (capture-pane -e).
 function screenLines(id, styled) {

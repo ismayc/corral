@@ -214,7 +214,9 @@ function questionBlock(w, { text = true, typing = true } = {}) {
       class: i === 0 && !q.multi ? 'primary' : '', 'aria-pressed': box ? String(o.checked) : null,
       onclick: () => answer(o.n, box ? '' : `Answered: ${o.label}`),
     }, h('span', { class: 'label' }, box ? `${o.checked ? '☑' : '☐'} ${o.label}` : o.label),
-    o.detail ? h('span', { class: 'detail' }, o.detail) : null);
+    o.detail ? h('span', { class: 'detail' }, o.detail) : null,
+    // A preview (a mockup or code from Claude's question, by way of Corral's hook) keeps its spacing.
+    o.preview ? h('pre', { class: 'preview' }, o.preview) : null);
   };
   const answers = q.options.filter((o) => !(o.free && q.multi)).map((o, i) => (o.free ? mine(o) : button(o, i)));
   block.append(...[

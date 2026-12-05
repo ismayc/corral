@@ -156,3 +156,61 @@ test('view says why the last turn ended, until something is sent, and what a pro
   assert.equal(H.view({ PermissionRequest: { at: 1, tool_name: 'X', tool_input: { description: 'd' } } }, open).ask.what, 'd');
   assert.equal(H.view({ PermissionRequest: { at: 1, tool_name: 'X' } }, open).ask.what, '');
 });
+
+// The AskUserQuestion event holds the dialog as data, as the Claude app gets it under remote control.
+const SCREEN_Q = {
+  text: 'Fit it how?', review: false, multi: false,
+  options: [{ n: '1', label: 'a. Scroll (Recommended)  ┌──', detail: '│ junk' }, { n: '2', label: 'b. Shrink', detail: '' },
+    { n: '3', label: 'Type something.', detail: '', free: true }],
+};
+const askEvent = (questions) => ({ hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions } });
+
+test('fillQuestion takes the words, header, descriptions, and previews from the matching question of the event', () => {
+  const ev = askEvent([
+    { question: 'Other one', options: [{ label: 'x' }] },
+    { question: 'Fit  it\nhow?', header: 'Fit', options: [
+      { label: 'a. Scroll (Recommended)', description: 'Scroll down to it.', preview: '+--+\n|  |' },
+      { label: 'b. Shrink', preview: '  ' }] },
+  ]);
+  const q = H.fillQuestion(SCREEN_Q, ev);
+  assert.equal(q.text, 'Fit  it\nhow?');
+  assert.equal(q.header, 'Fit');
+  assert.deepEqual(q.options, [
+    { n: '1', label: 'a. Scroll (Recommended)', detail: 'Scroll down to it.', preview: '+--+\n|  |' },
+    { n: '2', label: 'b. Shrink', detail: '' },
+    SCREEN_Q.options[2]]);
+  // No header when the event has none.
+  assert.equal('header' in H.fillQuestion(SCREEN_Q, askEvent([{ question: 'Fit it how?', header: '', options: [{ label: 'a. Scroll' }] }])), false);
+});
+
+test('fillQuestion leaves the screen question alone when the event does not match it', () => {
+  const same = (ev, q = SCREEN_Q) => assert.equal(H.fillQuestion(q, ev), q);
+  assert.equal(H.fillQuestion(null, askEvent([])), null);
+  same(askEvent([{ question: 'Fit it how?', options: [{ label: 'a. Scroll' }] }]), { ...SCREEN_Q, review: true });
+  same(undefined);
+  same({ tool_name: 'Bash', tool_input: { command: 'ls' } });
+  same({ tool_name: 'AskUserQuestion', tool_input: {} });
+  same(askEvent([null, { options: [{ label: 'a' }] }, { question: '', options: [{ label: 'a' }] }])); // no words to match
+  same(askEvent([{ question: 'Something else?', options: [{ label: 'a. Scroll' }] }]));
+  same(askEvent([{ question: 'Fit it how?' }])); // no answers
+  same(askEvent([{ question: 'Fit it how?', options: [1, 2, 3, 4].map((n) => ({ label: `o${n}` })) }])); // more than the screen has
+  same(askEvent([{ question: 'Fit it how?', options: [{ label: 'b. Shrink' }, { label: 'a. Scroll' }] }])); // another order
+  same(askEvent([{ question: 'Fit it how?', options: [{ label: '' }] }])); // an empty label matches nothing
+});
+
+test('the overview fills an open question from the window\'s hook event, and keeps the screen\'s key', () => {
+  const { setup } = require('../helpers/claude');
+  const c = setup();
+  const s = c.open('asker');
+  const sessionId = c.claude(s, { status: 'waiting', waitingFor: 'input needed', statusUpdatedAt: 77 });
+  c.screen(s, fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'question-single.txt'), 'utf8'));
+  const before = c.srv.overview().find((r) => r.id === s.id).question;
+  const dir = path.join(c.home, '.local/share/corral/hooks');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${sessionId}.jsonl`), `${JSON.stringify({ at: 5, session_id: sessionId,
+    ...askEvent([{ question: 'Pick a fruit', header: 'Fruit', options: [{ label: 'Apple', description: 'Red.' }, { label: 'Pear', description: 'Green.' }] }]) })}\n`);
+  const after = c.srv.overview().find((r) => r.id === s.id).question;
+  assert.equal(after.key, before.key);
+  assert.equal(after.header, 'Fruit');
+  assert.deepEqual(after.options.map((o) => o.detail), ['Red.', 'Green.', '', '']);
+});

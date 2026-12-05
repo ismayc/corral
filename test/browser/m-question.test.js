@@ -187,3 +187,10 @@ test('Chat says so when Claude waits on a question or prompt that the Mac cannot
   await refresh(win('a', { claude: claude('busy') }));
   assert.equal(p.$('#askbar').hidden, true);
 });
+
+test('an answer with a preview shows it under its description, spacing kept', async () => {
+  const q = { ...SINGLE, options: [{ ...SINGLE.options[0], preview: '+--+\n|  |' }, ...SINGLE.options.slice(1)] };
+  const p = await phone([asking(q)]);
+  const pre = [...p.card('a').querySelectorAll('.answers .preview')];
+  assert.deepEqual(pre.map((x) => x.textContent), ['+--+\n|  |']);
+});
