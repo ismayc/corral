@@ -181,4 +181,9 @@ test('POST /api/history/resume opens a window that resumes the conversation, onc
   const again = await req('POST', '/api/history/resume', { body: { space: 'sp1', id: ID1 } });
   assert.equal(again.status, 409);
   assert.equal(again.json.existing.id, r.json.id);
+  // With a prompt, the resumed conversation gets it as its next message.
+  assert.equal((await req('DELETE', `/api/sessions/${r.json.id}`)).status, 200);
+  const told = await req('POST', '/api/history/resume', { body: { space: 'sp1', id: ID1, prompt: 'The folder\nmoved.' } });
+  assert.equal(told.status, 201);
+  assert.match(JSON.stringify(c.tmux.sessions.get(`wt-${told.json.id}`)), new RegExp(`claude --resume ${ID1} [^ ]*The folder moved\\.`));
 }));

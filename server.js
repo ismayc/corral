@@ -1167,13 +1167,14 @@ async function pausedSpaces() {
 }
 
 // Resumes a past conversation in a new window for the space. A space has one window, so one that is open
-// already is refused; close it first.
-function resumeConversation(space, root, id) {
+// already is refused; close it first. With a prompt, Claude Code gets it as the next message of the resumed
+// conversation (a script that restarts a session uses this to say what happened while it was closed).
+function resumeConversation(space, root, id, prompt) {
   const file = root && history.fileFor(PROJECTS_DIR(), root, id);
   if (!file) return { status: 404, error: 'no such conversation in this project' };
   const existing = [...sessions.values()].find((x) => !x.exited && x.space === space);
   if (existing) return { status: 409, error: 'this space already has a window; close it first', existing: publicSession(existing) };
-  const s = createSession(root, null, space, null, id, null);
+  const s = createSession(root, null, space, null, id, prompt || null);
   return { status: 201, ...publicSession(s) };
 }
 
@@ -2000,6 +2001,62 @@ async function createProject(name) {
   return { status: 201, root, label: made.label || name, space, ...(made.ok ? {} : { warning: made.error }) };
 }
 
+// Follows a project folder that was moved or renamed on disk. Asked for on December 5, 2026, after a
+// rename left the space, the ledger, and the window on the old name. The caller moves the folder first.
+// herdr 0.9.3 follows a folder that moves: its space keeps its id and reports the new folder, but keeps the
+// old name (seen that day: space w6B read ~/repos/arlo-dashboard, still named arlo-root). So the usual
+// case is one `herdr workspace rename`. A space that still reports the old folder is replaced: a new space
+// is made for the new folder, the Corral windows of the old space move to it, and the old space is closed.
+// A space whose name was not the folder's name keeps its name. The ledger entry, the category, the TO-DO
+// and Later lists, and the spaces closed until a date all move to the new folder.
+async function renameProject(from, to) {
+  const abs = (p) => typeof p === 'string' && path.isAbsolute(p) && p.length < 1024;
+  if (!abs(from) || !abs(to) || from === to) return { status: 400, error: 'from and to must be two different absolute paths' };
+  const entry = ledger.get(from);
+  if (!entry) return { status: 404, error: 'unknown project' };
+  if (fs.existsSync(from)) return { status: 409, error: 'the old folder still exists; move the folder first' };
+  try { if (!fs.statSync(to).isDirectory()) throw new Error('not a folder'); } catch { return { status: 410, error: 'the new folder does not exist; move the folder first' }; }
+  const snap = await herdrSnapshot(); // this can add the new folder to the ledger, when herdr followed it
+  if (!snap.available) return { status: 502, error: 'herdr not reachable' };
+  const label = entry.label === path.basename(from) ? path.basename(to) : entry.label;
+  const followed = snap.spaces.find((s) => s.root === to);
+  const old = followed ? null : snap.spaces.find((s) => s.root === from);
+  const herdr = (args) => new Promise((resolve) => cp.execFile(HERDR, args, { timeout: 10000 }, (err) => resolve(!err)));
+  let space = followed ? followed.id : null;
+  let warning = null;
+  if (followed && followed.label !== label && !await herdr(['workspace', 'rename', followed.id, label])) warning = 'herdr could not rename the space';
+  if (old) {
+    if (!await herdr(['workspace', 'create', '--cwd', to, '--label', label, '--no-focus'])) return { status: 502, error: 'herdr could not create the space' };
+    space = (await herdrSnapshot()).spaces.find((s) => s.root === to)?.id || null;
+    if (!space) return { status: 502, error: 'herdr did not list the new space' };
+    if (!await herdr(['workspace', 'close', old.id])) warning = 'herdr could not close the old space';
+  }
+  if (space) await new Promise((resolve) => cp.execFile(SORT_BIN, ['--apply'], { timeout: 15000 }, () => resolve()));
+  // A window of the project's space stays with it. A window with no space that sat in the folder follows it.
+  const was = (followed || old)?.id;
+  const moved = [...sessions.values()].filter((s) => !s.exited && (s.space ? s.space === was : s.cwd === from));
+  for (const s of moved) {
+    if (s.space) s.space = space;
+    if (s.cwd === from) s.cwd = to;
+    if (s.label === entry.label) s.label = label;
+    if (s.tmux) { try { tmux('set-option', '-t', SESSION_PREFIX + s.id, '@corral_label', s.label); if (s.space) tmux('set-option', '-t', SESSION_PREFIX + s.id, '@corral_space', s.space); } catch {} }
+  }
+  ledger.delete(from);
+  ledger.set(to, { ...entry, root: to, label, lastSeen: Date.now() });
+  saveLedger();
+  const swap = (list) => list.map((r) => (r === from ? to : r));
+  if (Object.hasOwn(categories.assign, from)) { categories.assign[to] = categories.assign[from]; delete categories.assign[from]; }
+  categories.todo = swap(categories.todo);
+  categories.later = swap(categories.later);
+  saveCategories();
+  until.moved(from, to, label);
+  rootCache = { at: 0, map: new Map() };
+  saveBackupSoon();
+  await herdrSnapshot(); // refreshes the ledger's open set
+  console.log(`renamed project ${from} to ${to} (${moved.length} window(s)${space ? `, space ${space}` : ''})`);
+  return { status: 200, ok: true, label, space, windows: moved.length, ...(warning && { warning }) };
+}
+
 // herdr stores each space's project folder as identity_cwd in session.json. A pane's own cwd
 // drifts when the user cd's, so the file tree roots at the identity folder when it is known.
 function identityRoots() {
@@ -2359,6 +2416,12 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = await closeSpace(body.space);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/projects/rename' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body) return send(res, 400, { error: 'bad json' });
+    const { status, ...r } = await renameProject(body.from, body.to);
+    return send(res, status, r);
+  }
   if (url.pathname === '/api/projects/forget' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body || typeof body.root !== 'string') return send(res, 400, { error: 'bad json' });
@@ -2500,7 +2563,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/history/resume' && req.method === 'POST') {
     const body = await readJson(req);
     if (typeof body?.space !== 'string') return send(res, 400, { error: 'bad json' });
-    const { status, ...r } = resumeConversation(body.space, await rootFor(body.space), body.id);
+    const { status, ...r } = resumeConversation(body.space, await rootFor(body.space), body.id, cleanPrompt(body.prompt));
     return send(res, status, r);
   }
   if (url.pathname === '/api/search' && req.method === 'GET') return send(res, 200, await searchConversations(url.searchParams.get('q') || ''));
@@ -2816,7 +2879,7 @@ module.exports = {
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
-  reopenProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
+  reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,
 };
 

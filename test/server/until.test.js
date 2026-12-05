@@ -37,6 +37,19 @@ test('the store keeps items soonest first across a restart, and drops one that k
   assert.deepEqual(untilLib.createUntil(file).list().map((e) => e.label), ['soon']);
 });
 
+test('items follow a project folder that moved, and nothing is saved when none did', () => {
+  const file = tmpFile();
+  const u = untilLib.createUntil(file);
+  const a = u.add({ at: 100, root: '/old', label: 'old' });
+  const b = u.add({ at: 200, root: '/other', label: 'other' });
+  const before = fs.readFileSync(file, 'utf8');
+  assert.equal(u.moved('/nope', '/new', 'new'), 0);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.equal(u.moved('/old', '/new', 'new'), 1);
+  const again = untilLib.createUntil(file);
+  assert.deepEqual([again.get(a.id).root, again.get(a.id).label, again.get(b.id).root], ['/new', 'new', '/other']);
+});
+
 test('the store starts empty from a bad file, skips bad items, and logs a failed save', () => {
   const file = tmpFile();
   fs.writeFileSync(file, '{nope');

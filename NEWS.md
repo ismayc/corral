@@ -5,6 +5,18 @@ in `package.json`.
 
 ## Unreleased
 
+- **Corral follows a project folder that moves.** A folder renamed on disk
+  left its space, its window, and the project list on the old name, and the
+  old folder showed as an inactive project that no longer existed. A script
+  can now call `POST /api/projects/rename` with the old and the new folder
+  after the move. The space gets the new name (a space with a name of its
+  own keeps it), and the window, the category, the TO-DO and Later lists,
+  and a space closed until a date all go to the new folder. There is no
+  button for this yet.
+- **A resumed conversation can start with a message.**
+  `POST /api/history/resume` takes an optional `prompt`, which Claude Code
+  gets as the next message. A script that closes a session to do work on
+  its folder uses it to say what happened.
 - **One click from another app selects the window.** Chrome on the Mac
   keeps the click that brings it back from another app, so that click left
   the last window selected and a second click was needed. When the Mac page
