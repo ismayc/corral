@@ -1342,13 +1342,23 @@ function questionPrompt(id, screen, styled) {
   let first = -1;
   for (let j = end - 1; j >= 0 && end - j < 60; j--) if (opt(lines[j])?.[1] === '1') { first = j; break; }
   if (first < 0) return null;
+  // A question whose answers have previews draws the answers in a left column and the focused answer's preview
+  // in a box to their right ("❯ 1. Scroll   ┌────┐"), with "Notes: press n to add notes" under the box. On
+  // December 5, 2026 the box ran into the answers' labels in the phone's Chat. So from the column of the box
+  // on answer 1, every line is cut, and a line that starts there is dropped.
+  const box = lines[first].search(/(?<=\S\s{2,})[┌│]/);
+  const col = (l) => (box > 0 ? (l.search(/\S/) >= box ? '' : l.slice(0, box).trimEnd()) : l);
   const options = [];
+  // Under the rule below the answers, an unnumbered line is no description: Claude Code 2.1.334 draws
+  // "Chat about this" there without a number when the answers have previews.
+  let ruled = false;
   for (let j = first; j < end; j++) {
-    const m = opt(lines[j]);
-    const t = lines[j].trim();
+    const m = opt(col(lines[j]));
+    const t = col(lines[j]).trim();
+    if (/^─{20,}$/.test(t)) ruled = true;
     if (m && Number(m[1]) === options.length + 1) options.push({ n: m[1], label: m[2].trim(), detail: '', sgr: sty && labelSgr(sty[j]) });
     // "↑ 5 more lines" marks a dialog taller than its window: its top is cut, and it is no description.
-    else if (t && !/^─{20,}$/.test(t) && t !== 'Submit' && !/^[↑↓] \d+ more lines?$/.test(t)) {
+    else if (t && !ruled && t !== 'Submit' && !/^[↑↓] \d+ more lines?$/.test(t)) {
       const o = options[options.length - 1];
       if (sty && !o.detail && leadSgr(sty[j]) === o.sgr) o.label = rejoin(o.label, t);
       else o.detail = o.detail ? rejoin(o.detail, t) : t;

@@ -53,6 +53,22 @@ test('questionPrompt reads a review screen with no "Ready to submit" line and a 
   assert.equal(srv.questionPrompt('x', ['Some text', '❯ 1. Submit answers', '  2. Cancel']), null);
 });
 
+// Laid out as Claude Code 2.1.334 draws a question whose answers have previews (December 5, 2026): the
+// preview box sits right of the answers, and a notes line under it.
+test('questionPrompt cuts the preview box off the answers of a question with previews', () => {
+  const { srv } = setup();
+  const pad = ' '.repeat(34);
+  const q = srv.questionPrompt('x', [RULE, ' ☐ Fit', '', '│ How should it fit?', '',
+    '❯ 1. a. Scroll (Recommended)      ┌────────────────────┐',
+    '  2. b. Shrink to fit             │ +----------+       │',
+    `${pad}│ | Row along|       │`,
+    `${pad}└────────────────────┘`, '', `${pad}Notes: press n to add notes`, '', RULE, '  Chat about this', '',
+    'Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel']);
+  assert.equal(q.text, 'How should it fit?');
+  assert.deepEqual(q.options.map((o) => [o.n, o.label, o.detail]),
+    [['1', 'a. Scroll (Recommended)', ''], ['2', 'b. Shrink to fit', '']]);
+});
+
 test('questionPrompt joins a question the terminal wrapped, and drops the box border before it', () => {
   const { srv } = setup();
   const q = srv.questionPrompt('x', [RULE, ' ☐ Plan', '', '│ On a joint return, how should the plan treat', '│ it?', '', '❯ 1. One', '  2. Two',
