@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Fewer plan limit warnings.** A limit now warns at 90%, then at 93%,
+  96%, 98%, and 99%, at most once a step in each reset window; a jump past
+  several steps sends one. 80% warned too early and, worse, again on every
+  fetch: the reset time came back with a new fraction of a second each time,
+  so "Weekly limit at 80%" was sent 8 times on December 6, 2026. Reset
+  times less than an hour apart are now one window.
 - **Corral follows a project folder that moves.** A folder renamed on disk
   left its space, its window, and the project list on the old name, and the
   old folder showed as an inactive project that no longer existed. A script

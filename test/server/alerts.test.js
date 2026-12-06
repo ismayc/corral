@@ -44,7 +44,7 @@ test('context skips rows with no conversation or no usage, and forgets closed wi
 });
 
 test('a lower limit threshold can be given, and a context line passed in', () => {
-  const a = alertsLib.createAlerts({ limitPct: 10 });
+  const a = alertsLib.createAlerts({ steps: [10] });
   a.prime();
   assert.equal(a.context([row('a', 100)], { tokens: 100, lowest: null }).length, 1);
   assert.equal(a.limits({ items: [{ key: 'five', pct: 10, resetsAt: 1 }] }).length, 1);
@@ -67,43 +67,53 @@ test('with a learned line, the warning waits for it and names the compact point'
   assert.equal(e.body, 'The last 4 auto-compacts on this Mac came at 319k tokens or more. This conversation is at 260k.');
 });
 
-test('limits warn once per reset window at 80%, and skip unreliable ones', () => {
+test('limits warn once per step (90, 93, 96, 98, 99) in each reset window, and skip unreliable ones', () => {
+  assert.deepEqual(alertsLib.LIMIT_STEPS, [90, 93, 96, 98, 99]);
   const now = Date.parse('2026-11-29T15:00:00');
   const reset = Date.parse('2026-11-29T17:40:00');
   const a = alertsLib.createAlerts();
-  const snap = (pct, resetsAt = reset, extra = {}) => ({ items: [{ key: 'five', pct, resetsAt }, { key: 'fable', pct: 99, resetsAt: reset, unreliable: true }, { key: 'week', pct: 10, resetsAt: reset }, ...(extra.more || [])] });
-  assert.deepEqual(a.limits(snap(85), now), []); // first look
+  const snap = (pct, resetsAt = reset) => ({ items: [{ key: 'five', pct, resetsAt }, { key: 'fable', pct: 99, resetsAt: reset, unreliable: true }, { key: 'week', pct: 10, resetsAt: reset }] });
+  assert.deepEqual(a.limits(snap(94), now), []); // first look records 93
   a.prime();
-  assert.deepEqual(a.limits(snap(90), now), []);
+  assert.deepEqual(a.limits(snap(95), now), []);
+  assert.deepEqual(a.limits(snap(96), now).map((e) => e.title), ['5-hour limit at 96%']);
+  assert.deepEqual(a.limits(snap(97), now), []);
   assert.deepEqual(a.limits(snap(10, reset + 5 * 3600000), now), []); // a new window under the line
-  const [e] = a.limits(snap(81, reset + 5 * 3600000), now);
-  assert.deepEqual(e, { kind: 'limit', brief: '5-hour limit is at 81%.', title: '5-hour limit at 81%', body: 'The 5-hour limit resets at 10:40 PM.', tag: 'limit-five', url: '/m' });
-  assert.deepEqual(a.limits(snap(95, reset + 5 * 3600000), now), []);
-  const [w] = a.limits({ items: [{ key: 'week', pct: 80, resetsAt: Date.parse('2026-12-01T10:00:00') }, { key: 'odd', pct: 90, resetsAt: null }] }, now);
+  assert.deepEqual(a.limits(snap(89, reset + 5 * 3600000), now), []);
+  const [e] = a.limits(snap(91, reset + 5 * 3600000), now);
+  assert.deepEqual(e, { kind: 'limit', brief: '5-hour limit is at 91%.', title: '5-hour limit at 91%', body: 'The 5-hour limit resets at 10:40 PM.', tag: 'limit-five', url: '/m' });
+  assert.deepEqual(a.limits(snap(92, reset + 5 * 3600000), now), []);
+  // a jump past several steps sends one warning, and the steps below it stay quiet
+  assert.equal(a.limits(snap(98, reset + 5 * 3600000), now).length, 1);
+  assert.deepEqual(a.limits(snap(96, reset + 5 * 3600000), now), []);
+  assert.equal(a.limits(snap(99, reset + 5 * 3600000), now).length, 1);
+  assert.deepEqual(a.limits(snap(100, reset + 5 * 3600000), now), []);
+  const [w] = a.limits({ items: [{ key: 'week', pct: 90, resetsAt: Date.parse('2026-12-01T10:00:00') }, { key: 'odd', pct: 90, resetsAt: null }] }, now);
   assert.equal(w.body, 'The weekly limit resets Tue 10:00 AM.');
   assert.deepEqual(a.limits(null, now), []);
   a.reset();
   assert.equal(a.primed, false);
 });
 
-test('a reset time that moves by a fraction of a second, or a percent that dips under 80, does not warn again', () => {
+test('a reset time that moves by a fraction of a second, or a percent that dips under a step, does not warn again', () => {
   const now = Date.parse('2026-12-06T16:00:00Z');
   const a = alertsLib.createAlerts();
   a.prime();
   const week = (pct, resetsAt) => ({ items: [{ key: 'week', pct, resetsAt }] });
-  assert.equal(a.limits(week(80, Date.parse('2026-12-08T10:00:00.013Z')), now).length, 1);
-  assert.deepEqual(a.limits(week(80, Date.parse('2026-12-08T10:00:00.468Z')), now), []);
-  assert.deepEqual(a.limits(week(79, Date.parse('2026-12-08T10:00:00.398Z')), now), []);
-  assert.deepEqual(a.limits(week(80, Date.parse('2026-12-08T10:00:00.334Z')), now), []);
-  // a dip under the line in a new window drops the mark, and the next pass of 80 warns
+  assert.deepEqual(a.limits(week(80, Date.parse('2026-12-08T10:00:00.013Z')), now), []); // 80% no longer warns
+  assert.equal(a.limits(week(90, Date.parse('2026-12-08T10:00:00.013Z')), now).length, 1);
+  assert.deepEqual(a.limits(week(90, Date.parse('2026-12-08T10:00:00.468Z')), now), []);
+  assert.deepEqual(a.limits(week(89, Date.parse('2026-12-08T10:00:00.398Z')), now), []);
+  assert.deepEqual(a.limits(week(90, Date.parse('2026-12-08T10:00:00.334Z')), now), []);
+  // a dip under the line in a new window drops the mark, and the next pass of 90 warns
   assert.deepEqual(a.limits(week(5, Date.parse('2026-12-15T10:00:00Z')), now), []);
-  assert.equal(a.limits(week(80, Date.parse('2026-12-15T10:00:00Z')), now).length, 1);
+  assert.equal(a.limits(week(90, Date.parse('2026-12-15T10:00:00Z')), now).length, 1);
   // no reset time on either side counts as the same window
   const b = alertsLib.createAlerts();
   b.prime();
-  assert.equal(b.limits(week(85, null), now).length, 1);
+  assert.equal(b.limits(week(91, null), now).length, 1);
   assert.deepEqual(b.limits(week(70, null), now), []);
-  assert.deepEqual(b.limits(week(85, null), now), []);
+  assert.deepEqual(b.limits(week(91, null), now), []);
 });
 
 test('a limit with an unknown key or no reset time still reads plainly', () => {
@@ -156,9 +166,9 @@ test('the watcher sends a context warning and a limit warning, each once', async
   c.limitsFile(10);
   assert.deepEqual(await c.step(), []);
   c.context(s, 165000, id);
-  c.limitsFile(82);
+  c.limitsFile(92);
   const sent = await c.step();
-  assert.deepEqual(sent.map((p) => p.title), ['big job: context at 165k tokens', '5-hour limit at 82%']);
+  assert.deepEqual(sent.map((p) => p.title), ['big job: context at 165k tokens', '5-hour limit at 92%']);
   assert.equal(sent[0].url, `/m?w=${s.id}`);
   assert.deepEqual(await c.step(), []);
 });

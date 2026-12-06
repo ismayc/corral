@@ -1517,7 +1517,7 @@ async function renderNotify() {
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 80% of the lowest point where the last 4 conversations auto-compacted (160k until 4 are seen).'),
-      pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 80%.'),
+      pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 90%, then 93, 96, 98, and 99%.'),
       pref('battery', 'The Mac runs low on battery', 'At 25%, 10%, and 5% on battery. Sent even when you are at the Mac.'),
       pref('away', 'Only when I am away from the Mac', 'Nothing is sent while the Mac has been used in the last 2 minutes.'),
       h('div', { class: 'btns' },

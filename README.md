@@ -434,7 +434,8 @@ network between your own devices.
   show them.
 - **Early warnings.** The same notifications (and ntfy) also say when a
   conversation's context nears auto-compact, and when the 5-hour, weekly, or
-  weekly Fable limit reaches 80%. The context line is 80% of the lowest
+  weekly Fable limit reaches 90%, then again at 93%, 96%, 98%, and 99%
+  (at most once a step in each reset window). The context line is 80% of the lowest
   point where the last 4 auto-compacts on this Mac started, read from the
   transcripts every 5 minutes (160k tokens until 4 are seen). Claude Code
   moves that point: 110 auto-compacts up to November 28, 2026 all started at
