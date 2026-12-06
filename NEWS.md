@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **A question too tall for its window shows whole on the Mac page.** When
+  Claude's question does not fit a window's view, a panel over the terminal
+  shows its words, each answer with its description, and buttons to answer
+  (Next and Cancel too, and a box for your own answer). "Show the terminal"
+  folds it. A question with 4 long answers did not fit a 91x25 view on
+  December 6, 2026, and the window had to be popped out to read it.
 - **A weekly limit page.** `/weekly` (on the Mac or over the tailnet) shows
   how many plan weeks went past 80%, 90%, and 99% of the weekly limit, and a
   row for each week since Claude Code was first started on this Mac, with

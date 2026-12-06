@@ -694,7 +694,7 @@ function overview({ screens = true } = {}) {
         ...(screens ? {} : { sessionId: claude.sessionId }) } : null,
       askKey: isPrompt(claude) ? promptKey(claude) : null,
       prompt,
-      question,
+      question: question ? { ...question, cut: questionCut(s, screen) } : null,
       muted: Boolean(push.muted[s.id]),
       queued: queue.count(s.id),
     };
@@ -1468,6 +1468,26 @@ function fitQuestion(s, asking, screen, readable) {
     s.grown = false;
     try { tmux('set-option', '-w', '-u', '-t', target, 'window-size'); } catch {}
   }
+}
+
+// Whether the Mac page's view of the window cuts the open question, so the page shows it in a panel of its own
+// (public/app.js questionPanel). On December 6, 2026 a question with 4 answers, each with a long description,
+// did not fit a 91x25 Mac view (the jasmin-etsy space), and Chester had to pop the window out to read it. The
+// view cuts the dialog when Claude Code says it hid lines ("↑ 3 more lines"), or when the window is held
+// bigger than the view (fitQuestion grew it for the phone's Chat): tmux then shows the view only the part
+// around the cursor.
+function questionCut(s, screen) {
+  if (moreLines(screen) > 0) return true;
+  if (!s.clients.size) return false;
+  const target = SESSION_PREFIX + s.id;
+  try {
+    const [cols, rows] = windowSize(target);
+    for (const line of tmux('list-clients', '-t', target, '-F', '#{client_pid} #{client_width} #{client_height}').split('\n')) {
+      const [pid, cw, ch] = line.trim().split(' ').map(Number);
+      if (pid === s.pty.pid) return rows > ch || cols > cw;
+    }
+  } catch {}
+  return false;
 }
 
 // Names one question. The session file's time stays the same while you go from one question of a dialog

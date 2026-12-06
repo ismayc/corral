@@ -2049,6 +2049,7 @@ async function watchStatus() {
       requestAnimationFrame(() => w.fit.fit());
       relayout = true;
     }
+    paintQuestion(w, s);
     const now = s.claude?.status;
     const was = lastStatus.get(id);
     lastStatus.set(id, now);
@@ -2137,6 +2138,102 @@ function askBar(s) {
   deny.onclick = () => answer('deny', 'Deny');
   bar.append(deny);
   return bar;
+}
+
+// A question Claude asks (AskUserQuestion) that the window's view cuts (the server's question.cut), drawn
+// whole over the terminal: its words, each answer with its description and preview, a box for an answer of
+// your own, Next on a question that takes several answers, and Cancel (Esc). On December 6, 2026 a question
+// with 4 long answers did not fit a 91x25 view, and Chester had to pop the window out to read it. The panel
+// is drawn again only when the question or its ticks change, so a half-typed answer stays. "Show the
+// terminal" folds it to one line, until the next question.
+const questionSig = (q) => (q ? [q.key, q.review ? 'review' : '', ...q.options.map((o) => `${o.n}${o.checked ? '+' : ''}`)].join('|') : null);
+function paintQuestion(w, s) {
+  const q = s.question?.cut && !s.prompt ? s.question : null;
+  const sig = questionSig(q);
+  if (sig === (w.qSig || null)) return;
+  const was = w.qSig;
+  w.qSig = sig;
+  w.el.querySelector('.qpanel')?.remove();
+  if (!q) return;
+  const panel = questionPanel(s, q);
+  // A tick on the same question keeps the panel as folded as it was.
+  if (was && was.split('|')[0] === q.key && w.qFolded) panel.classList.add('folded');
+  else w.qFolded = false;
+  panel.querySelector('.fold').onclick = () => {
+    w.qFolded = panel.classList.toggle('folded');
+    panel.querySelector('.fold').textContent = w.qFolded ? 'Show the question' : 'Show the terminal';
+  };
+  panel.querySelector('.fold').textContent = panel.classList.contains('folded') ? 'Show the question' : 'Show the terminal';
+  panel.style.top = `${w.el.querySelector('.term').offsetTop}px`;
+  w.el.append(panel);
+}
+function questionPanel(s, q) {
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const panel = make('div', 'qpanel');
+  const head = make('div', 'qhead');
+  head.append(make('b', '', q.header || 'Claude is asking'), make('button', 'fold'));
+  panel.append(head, make('pre', 'qtext', q.text));
+  const answers = make('div', 'answers');
+  const answer = async (choice, said, text) => {
+    for (const x of panel.querySelectorAll('.answers button, .answers input')) x.disabled = true;
+    const r = await fetch(`/api/sessions/${s.id}/answer`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: true, choice, key: q.key, ...(text ? { text } : {}) }),
+    }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    // A failed answer leaves the question open: its answers work again.
+    if (!r?.ok) {
+      toast(j.error || 'Could not reach Corral.');
+      for (const x of panel.querySelectorAll('.answers button, .answers input')) x.disabled = false;
+    } else if (said) toast(said);
+    setTimeout(watchStatus, 400);
+  };
+  q.options.forEach((o, i) => {
+    if (o.free) {
+      if (q.multi) return; // typed answers on a multi-select go in the terminal (the hint below)
+      const mine = make('div', 'mine');
+      const input = make('input');
+      input.type = 'text';
+      input.placeholder = 'Type your own answer';
+      const send = make('button', 'allow', 'Send');
+      const go = () => { if (input.value.trim()) answer(o.n, `Answered: ${input.value.trim()}`, input.value); };
+      input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+      send.onclick = go;
+      mine.append(input, send);
+      answers.append(mine);
+      return;
+    }
+    const box = 'checked' in o;
+    const b = make('button', i === 0 && !q.multi ? 'allow' : '');
+    b.title = `Answer ${o.n}`;
+    if (box) b.setAttribute('aria-pressed', String(o.checked));
+    b.append(make('span', 'label', box ? `${o.checked ? '☑' : '☐'} ${o.label}` : o.label));
+    if (o.detail) b.append(make('span', 'detail', o.detail));
+    if (o.preview) b.append(make('pre', 'preview', o.preview));
+    b.onclick = () => answer(o.n, box ? '' : `Answered: ${o.label}`);
+    answers.append(b);
+  });
+  const row = make('div', 'qbuttons');
+  if (q.multi) {
+    const next = make('button', 'allow', 'Next');
+    next.onclick = () => answer('next', '');
+    row.append(next);
+  }
+  if (!q.review) {
+    const cancel = make('button', 'deny', 'Cancel');
+    cancel.title = 'Esc';
+    cancel.onclick = () => answer('deny', 'Cancelled the question.');
+    row.append(cancel);
+  }
+  answers.append(row);
+  panel.append(answers);
+  if (q.multi && q.options.some((o) => o.free)) panel.append(make('div', 'hint', 'To add an answer of your own here, show the terminal and type it there.'));
+  return panel;
 }
 
 // Windows started somewhere else (the phone page, another browser) show up here in the bottom bar.

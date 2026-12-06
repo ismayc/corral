@@ -409,6 +409,34 @@ test('an unreadable screen grows nothing on one poll, or in a roomy Mac view wit
   assert.doesNotThrow(() => fails.c.srv.overview());
 });
 
+// jasmin-etsy on December 6, 2026: a question with 4 long answers did not fit the 91x25 Mac view.
+test('overview marks a question the Mac view cuts: a more-lines marker, or a window held bigger than the view', () => {
+  const row = (t) => t.c.srv.overview().find((r) => r.id === t.s.id).question;
+  const fits = asking('single');
+  macView(fits, 63, 27);
+  assert.equal(row(fits).cut, false);
+  const marked = asking('titled');
+  macView(marked, 91, 25);
+  assert.equal(row(marked).cut, true);
+  // fitQuestion held the window taller than the view, for the phone's Chat.
+  const held = asking('single');
+  const hw = macView(held, 63, 27);
+  held.s.cut = 50;
+  assert.equal(row(held).cut, true);
+  assert.deepEqual([hw.width, hw.height], [100, 50]);
+  // No Mac page on the window, the page's client not listed, or tmux failing: not cut.
+  const none = asking('single');
+  assert.equal(row(none).cut, false);
+  const other = asking('single');
+  macView(other, 63, 27).clients = [[200, 80]];
+  assert.equal(row(other).cut, false);
+  const fails = asking('single');
+  macView(fails, 63, 27);
+  fails.c.srv.overview();
+  fails.c.tmux.fail.add('list-clients');
+  assert.equal(row(fails).cut, false);
+});
+
 test('GET /prompt returns the open question, and POST /answer with question: true answers it', async () => {
   const { c, s, key } = asking();
   const h = await listen(c.srv);

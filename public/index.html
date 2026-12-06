@@ -265,6 +265,28 @@
   .win .ask button { padding:2px 10px; }
   .win .ask button.allow { background:var(--fence); border-color:var(--fence); color:#fff; }
   .win .ask button.deny { border-color:var(--blocked); color:var(--deny-text); }
+  /* A question the window's view cuts (app.js questionPanel), drawn whole over the terminal. */
+  .win .qpanel { position:absolute; left:0; right:0; bottom:0; z-index:3; overflow:auto; padding:8px 10px 10px; background:var(--panel);
+                 border-top:1px solid var(--idle); font-size:12.5px; }
+  .win .qpanel.folded { bottom:auto; overflow:hidden; padding-bottom:6px; }
+  .win .qpanel.folded > :not(.qhead) { display:none; }
+  .win .qpanel .qhead { display:flex; align-items:center; gap:8px; }
+  .win .qpanel .qhead b { flex:1; color:var(--ask-text); }
+  .win .qpanel .qhead button { padding:1px 8px; font-size:11.5px; }
+  .win .qpanel .qtext { margin:6px 0 8px; white-space:pre-wrap; font:inherit; font-size:13px; }
+  .win .qpanel .answers { display:flex; flex-direction:column; gap:5px; }
+  .win .qpanel .answers button { text-align:left; padding:5px 10px; }
+  .win .qpanel .answers button.allow { background:var(--fence); border-color:var(--fence); color:#fff; }
+  .win .qpanel .answers button.deny { border-color:var(--blocked); color:var(--deny-text); }
+  .win .qpanel .answers button:disabled { opacity:.5; }
+  .win .qpanel .label { display:block; }
+  .win .qpanel .detail { display:block; margin-top:2px; font-size:12px; color:var(--muted); }
+  .win .qpanel button.allow .detail { color:inherit; opacity:.85; }
+  .win .qpanel .preview { margin:5px 0 0; padding:5px; font-size:11px; line-height:1.3; white-space:pre; overflow-x:auto; border-radius:5px; background:rgba(127,127,127,.12); }
+  .win .qpanel .mine { display:flex; gap:6px; }
+  .win .qpanel .mine input { flex:1; min-width:0; }
+  .win .qpanel .qbuttons { display:flex; gap:6px; margin-top:3px; }
+  .win .qpanel .hint { margin-top:6px; color:var(--muted); font-size:11.5px; }
   /* The last prompt you typed, under the title bar; a click lists every prompt (.promptmenu). */
   .win .lastprompt { display:flex; align-items:flex-start; gap:6px; padding:3px 6px 3px 10px; background:var(--you-bg);
                      border-bottom:1px solid var(--rail); font-size:12px; color:var(--text); cursor:pointer; }
