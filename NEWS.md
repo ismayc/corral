@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **A weekly limit page.** `/weekly` (on the Mac or over the tailnet) shows
+  how many plan weeks went past 80%, 90%, and 99% of the weekly limit, and a
+  row for each week since Claude Code was first started on this Mac, with
+  the week's peak and the prompts typed. It adds a week at each Tuesday
+  reset. The limit record starts July 22, 2026 and the prompt record April
+  21, 2026; earlier weeks say so.
 - **Fewer plan limit warnings.** A limit now warns at 90%, then at 93%,
   96%, 98%, and 99%, at most once a step in each reset window; a jump past
   several steps sends one. 80% warned too early and, worse, again on every

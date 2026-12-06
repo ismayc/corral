@@ -135,9 +135,9 @@ let current = null;
 // (localStorage contents), width/height, setup(window) to adjust the window before the script runs.
 function loadPage(page, opts = {}) {
   if (current) unloadPage();
-  const html = fs.readFileSync(path.join(ROOT, 'public', { m: 'm.html', view: 'view.html', pop: 'pop.html' }[page] || 'index.html'), 'utf8')
+  const html = fs.readFileSync(path.join(ROOT, 'public', { m: 'm.html', view: 'view.html', pop: 'pop.html', weekly: 'weekly.html' }[page] || 'index.html'), 'utf8')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''); // the page's own scripts are required below instead
-  const dom = new JSDOM(html, { url: ORIGIN + (opts.url || { m: '/m', view: '/view', pop: '/pop' }[page] || '/'), pretendToBeVisual: true });
+  const dom = new JSDOM(html, { url: ORIGIN + (opts.url || { m: '/m', view: '/view', pop: '/pop', weekly: '/weekly' }[page] || '/'), pretendToBeVisual: true });
   const { window } = dom;
   const api = fakeApi({ ...DEFAULT_ROUTES, ...opts.routes });
   for (const [k, v] of Object.entries(opts.storage || {})) window.localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
@@ -230,13 +230,13 @@ function loadPage(page, opts = {}) {
     saved[name] = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { value: track(set, clear), configurable: true, writable: true });
   }
-  const file = path.join(ROOT, 'public', { m: 'm.js', view: 'view.js', pop: 'pop.js' }[page] || 'app.js');
+  const file = path.join(ROOT, 'public', { m: 'm.js', view: 'view.js', pop: 'pop.js', weekly: 'weekly.js' }[page] || 'app.js');
   // The scripts a page loads first: light or dark and the update banner (the Mac pages), the error log, and the
   // markdown renderer and edit mode (the viewer and the pop-out; the phone page has the renderer only), and the
   // usage tag's text (the Mac page, the phone, and the pop-out).
   const first = {
     app: ['theme.js', 'clientlog.js', 'fresh.js', 'usage.js', 'limits.js', 'jobs.js', 'tools.js'], m: ['clientlog.js', 'markdown.js', 'usage.js', 'limits.js', 'jobs.js', 'tools.js'],
-    pop: ['theme.js', 'clientlog.js', 'fresh.js', 'usage.js', 'markdown.js', 'editor.js'],
+    pop: ['theme.js', 'clientlog.js', 'fresh.js', 'usage.js', 'markdown.js', 'editor.js'], weekly: ['theme.js', 'clientlog.js', 'fresh.js'],
   }[page] || ['theme.js', 'clientlog.js', 'fresh.js', 'markdown.js', 'editor.js'];
   for (const name of first) {
     const shared = path.join(ROOT, 'public', name);

@@ -19,6 +19,7 @@ const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
+const weeklyLib = require('./lib/weekly');
 const history = require('./lib/history');
 const queueLib = require('./lib/queue');
 const untilLib = require('./lib/until');
@@ -345,6 +346,12 @@ function publicSession(s) {
 const DATA_DIR = path.join(os.homedir(), '.local/share/corral');
 // The status line helper's cache of the plan's usage limits (lib/limits.js reads it).
 const LIMITS_FILE = path.join(os.homedir(), '.claude/cache/statusline-usage/official.json');
+// The weekly limit and prompts for each week since the first start, for the /weekly page (lib/weekly.js).
+const weekly = weeklyLib.createWeekly({
+  quotaFile: path.join(os.homedir(), '.claude/cache/statusline-usage/quota-history.jsonl'),
+  historyFile: path.join(os.homedir(), '.claude/history.jsonl'),
+  configFile: path.join(os.homedir(), '.claude.json'),
+});
 const LEGACY_DATA_DIR = path.join(os.homedir(), '.local/share/webterm'); // the data directory before the rename
 const LEDGER_FILE = path.join(DATA_DIR, 'projects.json');
 const SORT_BIN = process.env.CORRAL_SORT_BIN || path.join(__dirname, 'scripts', 'herdr-sort-spaces');
@@ -2551,6 +2558,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 500, { error: `could not start shell: ${e.message}` });
     }
   }
+  if (url.pathname === '/api/weekly' && req.method === 'GET') return send(res, 200, weekly());
   if (url.pathname === '/api/overview' && req.method === 'GET') {
     return send(res, 200, { machine: thisMacName(), sessions: overview(), limits: limits.read(LIMITS_FILE), battery });
   }
@@ -2768,7 +2776,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET') {
     if (VENDOR[url.pathname]) return serveFile(res, path.join(__dirname, VENDOR[url.pathname]));
-    const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname === '/view' ? 'view.html' : url.pathname === '/pop' ? 'pop.html' : url.pathname.slice(1);
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname === '/view' ? 'view.html' : url.pathname === '/pop' ? 'pop.html' : url.pathname === '/weekly' ? 'weekly.html' : url.pathname.slice(1);
     const file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, { error: 'forbidden' });
     return serveFile(res, file);

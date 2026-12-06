@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly limit · Corral</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
+<style>
+  /* The weekly limit page (weekly.js): one row per plan week, newest first. Colors are in theme.css. */
+  @font-face { font-family:'Bricolage Grotesque'; font-style:normal; font-weight:400 800; font-display:swap;
+               src:url(/fonts/bricolage-grotesque-latin.woff2) format('woff2'); }
+  :root { --brand:'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { background:var(--ground); }
+  body { margin:0; color:var(--text); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font:800 26px/1.2 var(--brand); margin:0 0 4px; }
+  h2 { font:700 18px var(--brand); margin:28px 0 8px; }
+  .sub, .note { color:var(--muted); font-size:13px; margin:0; }
+  #error { color:var(--blocked); }
+  .tiles { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin:16px 0 8px; }
+  .tile { background:var(--panel); border:1px solid var(--rail); border-radius:10px; padding:10px 12px; }
+  .tile .n { font:800 28px/1.1 var(--brand); }
+  .tile .of { color:var(--muted); font-size:15px; font-weight:400; }
+  .tile .what { color:var(--muted); font-size:13px; }
+  .key { display:flex; flex-wrap:wrap; gap:4px 14px; margin:0 0 8px; color:var(--muted); font-size:12px; }
+  .key i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  .rows { display:grid; grid-template-columns:auto minmax(0, 3fr) 2.6em minmax(0, 2fr) 3.4em; align-items:center; gap:3px 8px; font-size:13px; }
+  .rows .head { color:var(--muted); font-size:12px; padding-bottom:4px; border-bottom:1px solid var(--rail); }
+  .rows .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .rows .when { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .rows .none { color:var(--muted); font-size:12px; }
+  .track { position:relative; height:12px; background:var(--raise); border-radius:3px; }
+  .fill { position:absolute; inset:0 auto 0 0; border-radius:3px; background:var(--fence); }
+  .fill.s80 { background:var(--working); }
+  .fill.s90 { background:var(--blocked); }
+  .fill.p { background:var(--unknown); }
+  /* The 80% and 90% lines, light so a bar under them still reads. */
+  .line { position:absolute; top:-2px; bottom:-2px; width:1px; background:var(--muted); opacity:.45; }
+  .month { grid-column:1 / -1; color:var(--muted); font-size:12px; font-weight:600; padding-top:8px; }
+  @media (max-width:520px) {
+    .tiles { gap:6px; }
+    .tile { padding:8px; }
+    .tile .n { font-size:22px; }
+    .rows { gap:3px 5px; font-size:12px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Weekly limit</h1>
+  <p class="sub" id="asof">Loading…</p>
+  <p class="sub" id="error" hidden></p>
+  <div class="tiles" id="tiles"></div>
+  <p class="note" id="span"></p>
+  <h2>Each week</h2>
+  <div class="key">
+    <span><i style="background:var(--fence)"></i>Peak under 80%</span>
+    <span><i style="background:var(--working)"></i>80% to 89%</span>
+    <span><i style="background:var(--blocked)"></i>90% or more</span>
+    <span><i style="background:var(--unknown)"></i>Prompts typed</span>
+  </div>
+  <div class="rows" id="rows"></div>
+  <h2>About the numbers</h2>
+  <p class="note">The plan's week resets every Tuesday at 10:00 UTC (3:00 AM in Phoenix), and each row is named by the
+    reset that ends it. Only weeks that have ended are shown, so the page changes once a week, at that reset.
+    "Peak" is the highest share of the weekly limit, all models, that the Claude Code status line read that week.
+    It reads about once an hour while a session is open, so the true peak can be a little higher. The record
+    starts July 22, 2026; earlier weeks have no reading on this Mac or the Mac mini. "Prompts" counts the prompts
+    typed on this MacBook (Claude Code's own prompt history, from April 21, 2026), not on the Mac mini, though
+    both use the same plan.</p>
+</main>
+<script src="/clientlog.js"></script>
+<script src="/fresh.js"></script>
+<script src="/weekly.js"></script>
+</body>
+</html>
