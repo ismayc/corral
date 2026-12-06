@@ -86,6 +86,26 @@ test('limits warn once per reset window at 80%, and skip unreliable ones', () =>
   assert.equal(a.primed, false);
 });
 
+test('a reset time that moves by a fraction of a second, or a percent that dips under 80, does not warn again', () => {
+  const now = Date.parse('2026-12-06T16:00:00Z');
+  const a = alertsLib.createAlerts();
+  a.prime();
+  const week = (pct, resetsAt) => ({ items: [{ key: 'week', pct, resetsAt }] });
+  assert.equal(a.limits(week(80, Date.parse('2026-12-08T10:00:00.013Z')), now).length, 1);
+  assert.deepEqual(a.limits(week(80, Date.parse('2026-12-08T10:00:00.468Z')), now), []);
+  assert.deepEqual(a.limits(week(79, Date.parse('2026-12-08T10:00:00.398Z')), now), []);
+  assert.deepEqual(a.limits(week(80, Date.parse('2026-12-08T10:00:00.334Z')), now), []);
+  // a dip under the line in a new window drops the mark, and the next pass of 80 warns
+  assert.deepEqual(a.limits(week(5, Date.parse('2026-12-15T10:00:00Z')), now), []);
+  assert.equal(a.limits(week(80, Date.parse('2026-12-15T10:00:00Z')), now).length, 1);
+  // no reset time on either side counts as the same window
+  const b = alertsLib.createAlerts();
+  b.prime();
+  assert.equal(b.limits(week(85, null), now).length, 1);
+  assert.deepEqual(b.limits(week(70, null), now), []);
+  assert.deepEqual(b.limits(week(85, null), now), []);
+});
+
 test('a limit with an unknown key or no reset time still reads plainly', () => {
   const a = alertsLib.createAlerts();
   a.prime();
