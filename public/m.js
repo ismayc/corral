@@ -953,6 +953,7 @@ if (reloaded) clientLog('reloaded', reloaded);
 checkVersion();
 $('#back').onclick = () => history.back();
 window.addEventListener('popstate', () => {
+  if (closeImage()) return;
   if ((!$('#histview').hidden || !$('#diffview').hidden || !$('#mdview').hidden) && current) {
     $('#histview').hidden = true; $('#diffview').hidden = true; closeMd(); $('#termview').hidden = false; return;
   }
@@ -1178,12 +1179,27 @@ function shotCard(it, id) {
   return h('div', { class: 'msg claude sent shot' },
     imageLink(`/api/sessions/${encodeURIComponent(id)}/sent-file?shot=${encodeURIComponent(it.id)}`, 'An image Claude read'));
 }
-// An image that opens at full size on a tap. It loads only when it scrolls near the view, and one that cannot
-// be drawn says so.
+// An image that opens at full size on a tap, over the page: a Home Screen page has no Back button, so an
+// image opened as its own page left no way back to the window. It loads only when it scrolls near the view,
+// and one that cannot be drawn says so.
 function imageLink(src, alt) {
-  const a = h('a', { href: src, target: '_blank', rel: 'noopener' });
+  const a = h('a', { href: src, onclick: (e) => { e.preventDefault(); showImage(src, alt); } });
   a.append(h('img', { src, alt, loading: 'lazy', onerror: () => a.replaceWith(h('div', { class: 'fname' }, 'This image could not be shown.')) }));
   return a;
+}
+// The full-size view: × (or the phone's back) closes it and leaves the conversation where it was. A tap on the
+// image switches between fit to the screen and the image's own size, to read a screenshot's small text.
+function showImage(src, alt) {
+  const box = h('div', { id: 'imgview' },
+    h('button', { class: 'imgclose', 'aria-label': 'Close', onclick: () => history.back() }, '×'),
+    h('div', { class: 'imgscroll' }, h('img', { src, alt, onclick: () => box.classList.toggle('full') })));
+  document.body.append(box);
+  history.pushState({ img: true }, '');
+}
+function closeImage() {
+  const box = $('#imgview');
+  box?.remove();
+  return Boolean(box);
 }
 
 function chatItems(r, id) {

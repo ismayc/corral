@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { mock } = test;
-const { phone, win, claude, overview, settle, unloadPage, deferred, goBack, fire } = require('../helpers/m');
+const { phone, win, claude, overview, settle, unloadPage, deferred, goBack, popstate, fire } = require('../helpers/m');
 
 test.afterEach(async () => { await settle(); unloadPage(); mock.timers.reset(); });
 
@@ -159,7 +159,7 @@ test('a file Claude sent shows as its image, which opens at full size, or by nam
   assert.deepEqual(bubbles(p), [['msg you', 'show me'], ['msg claude sent', '📎 n.txtThe layout'], ['msg claude sent', '📎 n.txt']]);
   const src = '/api/sessions/a/sent-file?path=%2Ftmp%2Fs%20p%2Fshot.png&v=t1';
   const img = p.$('#chat .sent img');
-  assert.deepEqual([img.getAttribute('src'), img.alt, img.parentElement.getAttribute('href'), img.parentElement.target], [src, 'shot.png', src, '_blank']);
+  assert.deepEqual([img.getAttribute('src'), img.alt, img.parentElement.getAttribute('href'), img.parentElement.target], [src, 'shot.png', src, '']);
   assert.equal(p.$$('#chat .sent img')[1].getAttribute('src'), '/api/sessions/a/sent-file?path=%2Ftmp%2Fs%20p%2Fshot.png&v=');
   // An image that loads grows the conversation; a reader at the bottom stays there.
   height = 1300;
@@ -184,6 +184,32 @@ test('an image Claude read shows between its messages, loads when near the view,
   assert.deepEqual([img.getAttribute('src'), img.getAttribute('loading'), img.alt, img.parentElement.getAttribute('href')], [src, 'lazy', 'An image Claude read', src]);
   img.onerror();
   assert.equal(p.text('#chat .shot'), 'This image could not be shown.');
+});
+
+test('a tapped image opens at full size over the page, and × or the phone\'s back returns to the conversation', async () => {
+  const items = [{ who: 'shot', text: '', id: 'toolu_1' }];
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items } } });
+  await p.openWin('a');
+  await settle();
+  const tap = new p.window.MouseEvent('click', { bubbles: true, cancelable: true });
+  p.$('#chat .shot a').dispatchEvent(tap);
+  assert.equal(tap.defaultPrevented, true); // the page stays: a Home Screen page has no way back from another
+  const view = p.$('#imgview');
+  assert.deepEqual([view.querySelector('img').getAttribute('src'), view.querySelector('img').alt], ['/api/sessions/a/sent-file?shot=toolu_1', 'An image Claude read']);
+  // A tap on the image switches between fit and its own size.
+  view.querySelector('img').click();
+  assert.equal(view.classList.contains('full'), true);
+  view.querySelector('img').click();
+  assert.equal(view.classList.contains('full'), false);
+  await goBack(p);
+  assert.equal(p.$('#imgview'), null);
+  assert.equal(p.$('#convo').hidden, false); // still in the window
+  p.$('#chat .shot a').click();
+  const popped = popstate(p);
+  p.$('#imgview .imgclose').click();
+  await popped;
+  assert.equal(p.$('#imgview'), null);
+  assert.equal(p.$('#convo').hidden, false);
 });
 
 test('Terminal hides the conversation, stops reading it, and is remembered; Chat brings it back', async () => {

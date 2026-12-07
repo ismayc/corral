@@ -3,6 +3,14 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **A tapped Chat image opens over the page.** In 0.7.0 a tap opened the
+  image as its own page, and a Home Screen page has no Back button, so there
+  was no way back to the window. The image now fills the screen over Chat;
+  × or the phone's back closes it, and a tap on the image switches between
+  fit to the screen and the image's own size.
+
 ## 0.7.0 (December 6, 2026)
 
 - **Images Claude sends show in phone Chat.** When Claude sends a file with
