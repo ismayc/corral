@@ -247,6 +247,9 @@
   .sheetbody .pwhen { color:var(--muted); font-size:12px; }
   .sheetbody .ptext { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; user-select:text; -webkit-user-select:text; }
   .sheetbody p.url { color:var(--text); overflow-wrap:anywhere; max-height:9em; overflow:auto; }
+  /* A slash command's output as the window draws it (m.js showOutput): kept as drawn, scrolled sideways if wide */
+  .sheetbody pre.cmdout { margin:0 0 10px; padding:8px 10px; background:var(--term); border-radius:8px; font:11px/1.35 var(--mono);
+                          white-space:pre; overflow:auto; max-height:calc(var(--vh, 100vh) * 0.62); }
   .sheetbody input, .sheetbody textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--rail);
     background:var(--ground); color:var(--text); font:16px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; margin-bottom:10px; }
   .sheetbody .reply { white-space:pre-wrap; word-break:break-word; font-size:15px; line-height:1.5; background:var(--ground);

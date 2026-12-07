@@ -542,3 +542,90 @@ test('a refused copy opens a sheet whose Copy button tries again, and a second r
   fire(button('Cancel'), 'click');
   assert.equal(p.$('#gen').hidden, true);
 });
+
+test('a command whose output Claude Code only draws opens a sheet that reads the screen each second', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let screen = { lines: ['❯ /usage', '  Current week'], panel: true };
+  const p = await phone([A(), win('b', { claude: claude('idle') })], { routes: {
+    'GET /api/sessions/a/conversation': { items: [] }, 'GET /api/sessions/b/conversation': { items: [] },
+    'GET /api/sessions/a/screen': () => screen,
+  } });
+  const { ws } = await p.openWin('a');
+  await settle();
+  p.$('#msg').value = ' /usage ';
+  p.$('#send').click();
+  assert.equal(p.$('#gen').hidden, false);
+  assert.equal(p.text('#gentitle'), '/usage');
+  assert.equal(p.text('#genbody pre.cmdout'), 'Waiting for Claude Code…');
+  mock.timers.tick(1000);
+  await settle();
+  assert.deepEqual(p.api.called('GET', '/api/sessions/a/screen').map((c) => c.query), [{ cmd: 'usage' }]);
+  assert.equal(p.text('#genbody pre.cmdout'), '❯ /usage\n  Current week');
+  screen = { lines: [], panel: true };
+  mock.timers.tick(1000);
+  await settle();
+  assert.equal(p.text('#genbody pre.cmdout'), 'Nothing drawn yet.');
+  // The keys go to the window; Close sends Esc too, since a panel is open, and stops reading.
+  const sent = p.typed(ws).length;
+  const btn = (t) => p.$$('#genbody .btns button').find((b) => b.textContent === t);
+  btn('↑').click(); btn('↓').click(); btn('Esc').click();
+  btn('Close').click();
+  assert.deepEqual(p.typed(ws).slice(sent), ['\x1b[A', '\x1b[B', '\x1b', '\x1b']);
+  assert.equal(p.$('#gen').hidden, true);
+  const reads = p.api.called('GET', '/api/sessions/a/screen').length;
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(p.api.called('GET', '/api/sessions/a/screen').length, reads);
+});
+
+test('the output sheet closes without Esc when no panel is open, says when the screen cannot be read, and stops on its own', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let screen = { lines: ['❯ /context', '  ⎿  Context usage'], panel: false };
+  const p = await phone([A(), win('b', { claude: claude('idle') })], { routes: {
+    'GET /api/sessions/a/conversation': { items: [] }, 'GET /api/sessions/b/conversation': { items: [] },
+    'GET /api/sessions/a/screen': () => screen,
+  } });
+  const { ws } = await p.openWin('a');
+  await settle();
+  const send = (t) => { p.$('#msg').value = t; p.$('#send').click(); };
+  send('/context');
+  mock.timers.tick(1000);
+  await settle();
+  const sent = p.typed(ws).length;
+  p.$$('#genbody .btns button').find((b) => b.textContent === 'Close').click();
+  assert.deepEqual(p.typed(ws).slice(sent), []);
+  // A failed read says so.
+  send('/context');
+  screen = { __reply: true, status: 500, body: { error: 'x' } };
+  mock.timers.tick(1000);
+  await settle();
+  assert.equal(p.text('#genbody pre.cmdout'), 'Could not read the window. Tap Terminal to see it.');
+  // Closed another way (×), the sheet stops reading at the next second.
+  p.$('#genx').click();
+  const reads = () => p.api.called('GET', '/api/sessions/a/screen').length;
+  const n = reads();
+  mock.timers.tick(2000);
+  await settle();
+  assert.equal(reads(), n);
+  // Another sheet in its place stops it too.
+  send('/context');
+  const n2 = reads();
+  p.$('#morebtn').click(); // the window menu takes the sheet
+  mock.timers.tick(2000);
+  await settle();
+  assert.equal(reads(), n2);
+  // Ordinary messages and skills open nothing.
+  p.$('#genx').click();
+  send('/verify'); send('hello /context');
+  assert.equal(p.$('#gen').hidden, true);
+});
+
+test('a command sent from Terminal opens no output sheet', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
+  await p.openWin('a');
+  await settle();
+  p.$('#viewbtn').click(); // Terminal
+  p.$('#msg').value = '/context';
+  p.$('#send').click();
+  assert.equal(p.$('#gen').hidden, true);
+});

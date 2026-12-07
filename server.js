@@ -752,6 +752,30 @@ function screenMode(lines) {
 // With background agents running, Claude Code 2.1.332 and later draws their list under the mode line
 // ("⏺ main", "◯ general-purpose · catch · opus · 18% · ..."); those rows are left out.
 const AGENT_ROW = /^\s*[⏺◯●○◉]\s/;
+// What a slash command drew on the screen, for the phone's Command output sheet: Claude Code keeps the output of
+// /context, /usage, and the like off the transcript (none of 800 transcripts had it, December 7, 2026). With the
+// input box drawn (a rule, then a "❯" line), the output is the lines above it, from the last "❯ /<cmd>" echo; with
+// no input box, a panel such as /usage fills the screen, and it is everything above the status lines, with panel
+// true so the phone knows Esc closes it.
+function screenOutput(s, cmd) {
+  const lines = s.tmux && screenLines(s.id);
+  if (!lines) return { status: 409, error: 'this window has no screen to read' };
+  const isRule = (l) => /^\s*─{20,}\s*$/.test(l);
+  const box = lines.findLastIndex((l, i) => isRule(l) && /^❯/.test(lines[i + 1] || ''));
+  let out;
+  if (box >= 0) {
+    out = lines.slice(0, box);
+    const echo = cmd ? out.findLastIndex((l) => l.startsWith(`❯ /${cmd}`)) : -1;
+    if (echo >= 0) out = out.slice(echo);
+  } else {
+    const foot = lines.findLastIndex(isRule);
+    out = foot >= 0 ? lines.slice(0, foot) : lines;
+  }
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  while (out.length && !out[0].trim()) out.shift();
+  return { status: 200, lines: out, panel: box < 0 };
+}
+
 function screenStatus(lines) {
   const rule = lines.findLastIndex((l) => /^\s*─{20,}\s*$/.test(l));
   return rule < 0 ? [] : lines.slice(rule + 1).filter((l) => l.trim() && !AGENT_ROW.test(l)).slice(0, 8);
@@ -2726,7 +2750,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -2794,6 +2818,11 @@ const server = http.createServer(async (req, res) => {
       if (r.error) return send(res, r.status, { error: r.error });
       res.writeHead(200, { 'Content-Type': r.type, ...IMAGE_HEADERS });
       return res.end(r.data);
+    }
+    if (act[2] === 'screen' && req.method === 'GET') {
+      const cmd = url.searchParams.get('cmd');
+      const { status, ...r } = screenOutput(s, /^[\w-]{1,40}$/.test(cmd || '') ? cmd : '');
+      return send(res, status, r);
     }
     if (act[2] === 'commands' && req.method === 'GET') {
       return send(res, 200, { commands: slashCommands(windowClaude(s)?.cwd || s.cwd) });
@@ -3008,7 +3037,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

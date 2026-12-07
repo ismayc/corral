@@ -518,3 +518,33 @@ test('POST /api/push/test is 502 with the push service answer when the push fail
   const failed = await req('POST', '/api/push/test', { body: { endpoint: ua.sub.endpoint } });
   assert.deepEqual([failed.status, failed.json], [502, { error: 'the push service answered: failed' }]);
 }));
+
+// Screens as Claude Code drew them for /context (inline, above the input box) and /usage (a panel), cut short.
+const R = '─'.repeat(60);
+const CONTEXT_SCREEN = [
+  ' ▐▛███▛█   Claude Code v2.1.337', '❯ /context', '  ⎿  Context usage', '     ⛁ ⛁ ⛶   57.7k/400k tokens (14%)', '', 'older',
+  '❯ /context', '  ⎿  Context usage', '     ⛁ ⛶ ⛶   58k/400k tokens (15%)', '', R, '❯ ', R, '  📁 corral · main', '  ⏵⏵ auto mode on', '',
+].join('\n');
+const USAGE_SCREEN = ['', '  Current week (Fable)', '  ███▌   7% used', '  Total duration (wall):  22s     ↓', '', R, '  📁 corral · main', ''].join('\n');
+
+test('GET /api/sessions/:id/screen gives what a command drew: from its line to the input box, or a whole panel', () => withServer({}, async (c, req) => {
+  const s = c.open('a');
+  const url = (q = '') => `/api/sessions/${s.id}/screen${q}`;
+  c.screen(s, CONTEXT_SCREEN);
+  assert.deepEqual((await req('GET', url('?cmd=context'))).json, { lines: ['❯ /context', '  ⎿  Context usage', '     ⛁ ⛶ ⛶   58k/400k tokens (15%)'], panel: false });
+  // A command not on the screen, or a name that is not one, gives everything above the input box.
+  for (const q of ['?cmd=usage', '?cmd=bad%20name', '']) assert.equal((await req('GET', url(q))).json.lines.length, 9, q);
+  c.screen(s, USAGE_SCREEN);
+  assert.deepEqual((await req('GET', url('?cmd=usage'))).json, { lines: ['  Current week (Fable)', '  ███▌   7% used', '  Total duration (wall):  22s     ↓'], panel: true });
+  c.screen(s, `  above\n${R}`); // a rule on the last line
+  assert.deepEqual((await req('GET', url())).json, { lines: ['  above'], panel: true });
+  c.screen(s, '\n  just text\n\n');
+  assert.deepEqual((await req('GET', url())).json, { lines: ['  just text'], panel: true });
+  c.screen(s, '\n\n');
+  assert.deepEqual((await req('GET', url())).json, { lines: [], panel: true });
+}));
+
+test('GET /api/sessions/:id/screen is 409 for a window with no screen to read', () => withServer({ tmux: false }, async (c, req) => {
+  const s = c.open('a');
+  assert.deepEqual((await req('GET', `/api/sessions/${s.id}/screen`)).json, { error: 'this window has no screen to read' });
+}));

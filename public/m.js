@@ -1022,6 +1022,30 @@ function sendMsg() {
   setTimeout(() => sendRaw('\r'), text ? 80 : 0);
   msg.value = ''; grow();
   $('#slash').hidden = true;
+  const cmd = convo && text.trim().match(SCREEN_CMDS)?.[1];
+  if (cmd) showOutput(current.info.id, cmd);
+}
+
+// Commands whose output Claude Code draws only on its screen, never in the transcript (December 7, 2026: /context
+// prints under its own line, /usage opens a panel that scrolls with ↓ and closes with Esc). Sent from Chat, one
+// opens a sheet that shows what the window draws, read again each second while the sheet is open, with the keys
+// such a panel takes. Close also sends Esc when a panel is open, so the next message reaches Claude, not the panel.
+const SCREEN_CMDS = /^\/(context|usage|cost|status|stats|mcp|doctor|help|hooks|agents|memory|permissions|release-notes|todos)(?:\s|$)/;
+function showOutput(id, cmd) {
+  const out = h('pre', { class: 'cmdout' }, 'Waiting for Claude Code…');
+  let panel = false;
+  const key = (label, d) => h('button', { onclick: () => sendRaw(d) }, label);
+  const stop = () => { clearInterval(timer); if (panel) sendRaw('\x1b'); closeSheet(); };
+  sheet(`/${cmd}`, 'tall', out, h('div', { class: 'btns' }, key('↑', '\x1b[A'), key('↓', '\x1b[B'), key('Esc', '\x1b'), h('button', { class: 'primary', onclick: stop }, 'Close')));
+  const read = async () => {
+    if ($('#gen').hidden || !out.isConnected || current?.info.id !== id) return clearInterval(timer);
+    try {
+      const r = await api(`/api/sessions/${encodeURIComponent(id)}/screen?cmd=${encodeURIComponent(cmd)}`);
+      out.textContent = r.lines.join('\n') || 'Nothing drawn yet.';
+      panel = r.panel;
+    } catch { out.textContent = 'Could not read the window. Tap Terminal to see it.'; }
+  };
+  const timer = setInterval(read, 1000);
 }
 $('#send').onpointerdown = (e) => e.preventDefault();
 $('#send').onclick = sendMsg;

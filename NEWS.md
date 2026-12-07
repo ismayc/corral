@@ -5,6 +5,11 @@ in `package.json`.
 
 ## Unreleased
 
+- **Command output in Chat.** `/context`, `/usage`, `/cost`, `/status`,
+  `/mcp`, and other commands that only draw on the screen (Claude Code keeps
+  their output out of the transcript) open a sheet when sent from Chat. It
+  shows what the window draws, read again each second, with ↑, ↓, and Esc
+  for panels such as `/usage`. Close sends Esc when a panel is open.
 - **Pinch to zoom a Chat image.** The full-size image zooms as in Photos and
   Remote Control: two fingers scale it (up to 8x) about the point between
   them, one finger moves it once zoomed, and a double tap zooms in at that
