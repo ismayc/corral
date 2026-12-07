@@ -996,6 +996,8 @@ function conversation(s) {
   const file = transcriptFile(c);
   const MAX = 64 * 1024 * 1024;
   const items = file ? conversationItems(tailLines(file, MAX)) : [];
+  // The files Claude sent with SendUserFile, the only files outside the project that Chat may show.
+  s.sentFiles = new Set(items.flatMap((it) => (it.files || []).map((f) => f.path)));
   // While a prompt or question is open the input box is gone, and the lines under the last rule are its own.
   const screen = s.tmux && !c.waitingFor ? screenLines(s.id) : null;
   return {
@@ -1004,7 +1006,15 @@ function conversation(s) {
   };
 }
 
-// A transcript's lines as the conversation: { who: 'you' | 'claude' | 'note', text, at } items, oldest first.
+// A file Claude sent to you with the SendUserFile tool (what Remote Control shows): its path, its name, and
+// whether Chat can draw it as an image.
+function sentFiles(input) {
+  return (Array.isArray(input?.files) ? input.files : []).filter((f) => typeof f === 'string' && path.isAbsolute(f))
+    .map((f) => ({ path: f, name: path.basename(f), image: Boolean(VIEW_IMAGES[fileKind(f)]) }));
+}
+
+// A transcript's lines as the conversation: { who: 'you' | 'claude' | 'note', text, at } items, oldest first,
+// and a { who: 'file', text, caption, files, at } item for each SendUserFile call.
 function conversationItems(lines) {
   const items = [];
   const add = (who, text, at) => {
@@ -1014,7 +1024,7 @@ function conversationItems(lines) {
   };
   for (const line of lines) {
     const user = /"type":\s*"user"/.test(line) && !line.includes('"tool_use_id"');
-    if (!user && !line.includes('"queued_command"') && !(/"type":\s*"assistant"/.test(line) && /"type":\s*"text"/.test(line))) continue;
+    if (!user && !line.includes('"queued_command"') && !(/"type":\s*"assistant"/.test(line) && (/"type":\s*"text"/.test(line) || line.includes('"SendUserFile"')))) continue;
     let d;
     try { d = JSON.parse(line); } catch { continue; }
     if (d.isSidechain) continue;
@@ -1027,7 +1037,14 @@ function conversationItems(lines) {
       const t = typedText(d.attachment.prompt);
       if (t) add('you', t, d.timestamp);
     } else if (d.type === 'assistant' && Array.isArray(content)) {
-      for (const x of content) if (x?.type === 'text' && x.text.trim()) add('claude', x.text.trim(), d.timestamp);
+      for (const x of content) {
+        if (x?.type === 'text' && x.text.trim()) add('claude', x.text.trim(), d.timestamp);
+        else if (x?.type === 'tool_use' && x.name === 'SendUserFile') {
+          const files = sentFiles(x.input);
+          const caption = typeof x.input?.caption === 'string' ? x.input.caption.trim() : '';
+          if (files.length) items.push({ who: 'file', text: [...files.map((f) => f.name), caption].filter(Boolean).join('\n'), caption, files, at: d.timestamp });
+        }
+      }
     }
   }
   return items;
@@ -2652,7 +2669,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -2701,6 +2718,17 @@ const server = http.createServer(async (req, res) => {
     }
     if (act[2] === 'conversation' && req.method === 'GET') {
       try { const { status, ...r } = conversation(s); return send(res, status, r); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
+    }
+    // An image Claude sent with SendUserFile, for Chat: only a path the conversation names, sandboxed as
+    // /api/image is. The phone reads the conversation first, so the list is there unless the server restarted.
+    if (act[2] === 'sent-file' && req.method === 'GET') {
+      const file = url.searchParams.get('path') || '';
+      if (!s.sentFiles) try { conversation(s); } catch { /* the check below answers 404 */ }
+      if (!s.sentFiles?.has(file)) return send(res, 404, { error: 'Claude did not send this file in this window' });
+      const r = imageFile(file);
+      if (r.error) return send(res, r.status, { error: r.error });
+      res.writeHead(200, { 'Content-Type': r.type, ...IMAGE_HEADERS });
+      return res.end(r.data);
     }
     if (act[2] === 'commands' && req.method === 'GET') {
       return send(res, 200, { commands: slashCommands(windowClaude(s)?.cwd || s.cwd) });

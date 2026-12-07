@@ -208,7 +208,63 @@ test('GET /api/sessions/:id/conversation returns the conversation, or why there 
   assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [] }]);
 }));
 
-test('GET /api/sessions/:id/prompts lists every prompt typed, or why there are none', () => withServer({}, async (c, req) => {
+// An assistant line with a SendUserFile call, as Claude Code writes it.
+const sendFile = (input, text) => ({
+  type: 'assistant', timestamp: 'ts',
+  message: { content: [...(text ? [{ type: 'text', text }] : []), { type: 'tool_use', id: 'tu', name: 'SendUserFile', input }] },
+});
+
+test('a SendUserFile call shows in the conversation as the files sent, with the caption', () => {
+  const c = setup();
+  const items = c.srv.conversationItems([
+    JSON.stringify(sendFile({ files: ['/tmp/x/shot.png', '/tmp/x/notes.txt', 'relative.png', 7], caption: '  The new layout  ' }, 'Here it is.')),
+    JSON.stringify(sendFile({ files: ['/tmp/y.JPG'] })),
+    JSON.stringify(sendFile({ files: [] })), // nothing to show
+    JSON.stringify(sendFile(undefined)),
+    JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'SendUserFile' } }] } }),
+  ]);
+  assert.deepEqual(items, [
+    { who: 'claude', text: 'Here it is.', at: 'ts' },
+    {
+      who: 'file', text: 'shot.png\nnotes.txt\nThe new layout', caption: 'The new layout', at: 'ts',
+      files: [{ path: '/tmp/x/shot.png', name: 'shot.png', image: true }, { path: '/tmp/x/notes.txt', name: 'notes.txt', image: false }],
+    },
+    { who: 'file', text: 'y.JPG', caption: '', at: 'ts', files: [{ path: '/tmp/y.JPG', name: 'y.JPG', image: true }] },
+  ]);
+  // An export names a sent file as Claude sending it.
+  assert.match(require('../../lib/history').markdown({ title: 't', id: 'i', dir: 'd' }, items), /## Claude sent\n\nshot\.png\nnotes\.txt\nThe new layout/);
+});
+
+test('GET /api/sessions/:id/sent-file sends only an image the conversation says Claude sent', () => withServer({}, async (c, req) => {
+  const s = c.open('a');
+  const shot = path.join(c.home, 'shot.png');
+  const notes = path.join(c.home, 'notes.txt');
+  const other = path.join(c.home, 'other.png');
+  for (const f of [shot, other]) fs.writeFileSync(f, Buffer.from(png, 'base64'));
+  fs.writeFileSync(notes, 'text');
+  const url = (f) => `/api/sessions/${s.id}/sent-file?path=${encodeURIComponent(f)}`;
+  // No Claude in the window: no conversation, so nothing was sent.
+  assert.deepEqual((await req('GET', url(shot))).json, { error: 'Claude did not send this file in this window' });
+  const id = c.claude(s, { status: 'idle' });
+  c.transcript(id, [sendFile({ files: [shot, notes, path.join(c.home, 'gone.png')], caption: 'c' })]);
+  delete s.sentFiles; // as after a restart: the first request reads the conversation itself
+  const r = await req('GET', url(shot));
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['content-type'], 'image/png');
+  assert.match(r.headers['content-security-policy'], /sandbox/);
+  assert.equal((await req('GET', url(other))).status, 404);
+  assert.equal((await req('GET', `/api/sessions/${s.id}/sent-file`)).status, 404);
+  assert.deepEqual([(await req('GET', url(notes))).status, (await req('GET', url(notes))).json], [415, { error: 'not an image Corral shows' }]);
+  assert.equal((await req('GET', url(path.join(c.home, 'gone.png')))).status, 404);
+  // A transcript that cannot be read leaves nothing to send.
+  delete s.sentFiles;
+  const file = c.transcript(id, []);
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  assert.equal((await req('GET', url(shot))).status, 404);
+}));
+
+test('GET /api/sessions/:id/prompts lists every prompt typed, or why there are none',() => withServer({}, async (c, req) => {
   const s = c.open('a');
   const url = `/api/sessions/${s.id}/prompts`;
   assert.equal((await req('GET', url)).status, 409);

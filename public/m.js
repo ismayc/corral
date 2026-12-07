@@ -1104,8 +1104,16 @@ async function loadConvo() {
   const indent = Math.min(...lines.map((l) => l.match(/^ */)[0].length));
   $('#statusline').textContent = lines.map((l) => l.slice(indent)).join('\n');
   $('#statusline').hidden = !lines.length;
-  chat.replaceChildren(...chatItems(r));
-  if (atEnd) chat.scrollTop = chat.scrollHeight;
+  // A sent image already drawn is moved into the new conversation, not loaded again (its address says no-store).
+  const drawn = new Map([...chat.querySelectorAll('.sent img')].map((img) => [img.getAttribute('src'), img]));
+  const els = chatItems(r, c.id);
+  for (const el of els) for (const img of el.querySelectorAll('.sent img')) { const old = drawn.get(img.getAttribute('src')); if (old) img.replaceWith(old); }
+  chat.replaceChildren(...els);
+  if (atEnd) {
+    chat.scrollTop = chat.scrollHeight;
+    // An image gets its height only when it loads, so a reader at the bottom is kept there.
+    for (const img of chat.querySelectorAll('.sent img')) img.onload = () => { chat.scrollTop = chat.scrollHeight; };
+  }
   c.drawn = true;
 }
 
@@ -1153,7 +1161,19 @@ $('#lastprompt').onclick = async () => {
 };
 $('#lastprompt button').onclick = (e) => { e.stopPropagation(); setPrompts(false); };
 
-function chatItems(r) {
+// A file Claude sent with SendUserFile, as Remote Control shows it: an image drawn (a tap opens it at full
+// size), any other file by its name, then the caption. The time in the address loads an image sent again
+// under the same name.
+function sentCard(it, id) {
+  const src = (f) => `/api/sessions/${encodeURIComponent(id)}/sent-file?path=${encodeURIComponent(f.path)}&v=${encodeURIComponent(it.at || '')}`;
+  return h('div', { class: 'msg claude sent' },
+    ...it.files.map((f) => (f.image
+      ? h('a', { href: src(f), target: '_blank', rel: 'noopener' }, h('img', { src: src(f), alt: f.name }))
+      : h('div', { class: 'fname' }, `📎 ${f.name}`))),
+    it.caption ? h('div', {}, it.caption) : null);
+}
+
+function chatItems(r, id) {
   const note = (t) => h('div', { class: 'note' }, t);
   if (r.failed) return [note('Could not read the conversation. Tap Terminal to see the window.')];
   const els = r.cut ? [note('Older messages are not shown.')] : [];
@@ -1167,6 +1187,7 @@ function chatItems(r) {
       els.push(h('div', { class: 'when' }, day === lastDay ? time : `${at.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}, ${time}`));
       lastDay = day;
     }
+    if (it.who === 'file') { els.push(sentCard(it, id)); continue; }
     els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}` }, it.who === 'claude' ? markdown(it.text) : it.text));
   }
   if (r.claude === 'busy') els.push(h('div', { class: 'working' }, 'Claude is working…'));

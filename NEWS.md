@@ -5,6 +5,11 @@ in `package.json`.
 
 ## Unreleased
 
+- **Images Claude sends show in phone Chat.** When Claude sends a file with
+  the SendUserFile tool (the files Remote Control shows), Chat draws each
+  image at the bubble's width with its caption. A tap opens it at full size.
+  Any other file shows by name. Corral sends only a file that the window's
+  conversation names, sandboxed as other images are.
 - **A question too tall for its window shows whole on the Mac page.** When
   Claude's question does not fit a window's view, a panel over the terminal
   shows its words, each answer with its description, and buttons to answer

@@ -144,6 +144,35 @@ test('new messages scroll into view for a reader at the bottom, but not for one 
   assert.equal(chat.scrollTop, 1100);
 });
 
+test('a file Claude sent shows as its image, which opens at full size, or by name, with the caption', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const shot = { path: '/tmp/s p/shot.png', name: 'shot.png', image: true };
+  const sent = (at, caption) => ({ who: 'file', text: 'x', caption, at, files: [shot, { path: '/tmp/n.txt', name: 'n.txt', image: false }] });
+  let items = [{ who: 'you', text: 'show me' }, sent('t1', 'The layout'), sent(undefined, '')];
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': () => ({ items }) } });
+  const chat = p.$('#chat');
+  let height = 1000;
+  Object.defineProperty(chat, 'scrollHeight', { configurable: true, get: () => height });
+  Object.defineProperty(chat, 'clientHeight', { configurable: true, get: () => 400 });
+  await p.openWin('a');
+  await settle();
+  assert.deepEqual(bubbles(p), [['msg you', 'show me'], ['msg claude sent', '📎 n.txtThe layout'], ['msg claude sent', '📎 n.txt']]);
+  const src = '/api/sessions/a/sent-file?path=%2Ftmp%2Fs%20p%2Fshot.png&v=t1';
+  const img = p.$('#chat .sent img');
+  assert.deepEqual([img.getAttribute('src'), img.alt, img.parentElement.getAttribute('href'), img.parentElement.target], [src, 'shot.png', src, '_blank']);
+  assert.equal(p.$$('#chat .sent img')[1].getAttribute('src'), '/api/sessions/a/sent-file?path=%2Ftmp%2Fs%20p%2Fshot.png&v=');
+  // An image that loads grows the conversation; a reader at the bottom stays there.
+  height = 1300;
+  img.onload();
+  assert.equal(chat.scrollTop, 1300);
+  // A new message keeps the image already drawn rather than loading it again.
+  items = [...items, { who: 'claude', text: 'Done.' }];
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(p.$('#chat .sent img'), img);
+  assert.equal(p.$$('#chat > div').length, 4);
+});
+
 test('Terminal hides the conversation, stops reading it, and is remembered; Chat brings it back', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
