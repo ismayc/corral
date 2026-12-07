@@ -26,6 +26,7 @@ const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
 const alertsLib = require('./lib/alerts');
+const asksLib = require('./lib/asks');
 const batteryLib = require('./lib/battery');
 const hooksLib = require('./lib/hooks');
 const transcriptsLib = require('./lib/transcripts');
@@ -1141,7 +1142,7 @@ function toolWhat(name, input) {
   const str = (v) => (typeof v === 'string' ? v : '');
   const pick = name === 'Bash' ? str(i.description) || str(i.command).split('\n')[0]
     : ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(name) ? path.basename(str(i.file_path) || str(i.notebook_path))
-      : str(i.pattern) || str(i.url) || str(i.query) || str(i.skill) || str(i.description) || str(i.prompt).split('\n')[0]
+      : str(i.message) || str(i.pattern) || str(i.url) || str(i.query) || str(i.skill) || str(i.description) || str(i.prompt).split('\n')[0]
         || str(i.questions?.[0]?.question);
   const t = pick.trim();
   return t.length > 80 ? `${t.slice(0, 79)}…` : t;
@@ -1857,7 +1858,7 @@ function loadPush() {
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
   // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
-  push.prefs = { turn: true, permission: true, away: true, awake: true, context: true, limits: true, battery: true, ...push.prefs };
+  push.prefs = { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -1919,6 +1920,7 @@ function watchWindows() {
   let mutedChanged = false;
   for (const id of Object.keys(push.muted)) if (!live.some((w) => w.id === id)) { delete push.muted[id]; mutedChanged = true; }
   if (mutedChanged) savePush();
+  const asked = claudeAsks(live); // read even with nothing to send to, so turning one on later sends no old message
   if (!push.subs.length && !ntfy.on) { lastSeen.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
@@ -1944,6 +1946,7 @@ function watchWindows() {
   }
   for (const id of lastSeen.keys()) if (!live.some((w) => w.id === id)) lastSeen.delete(id);
   watchPrimed = true;
+  if (push.prefs.asked) events.push(...asked);
   events.push(...earlyWarnings(live));
   if (!events.length || (push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) return;
   // Web Push gets the whole event; ntfy, on a public server, only the window's name and the reason.
@@ -1952,6 +1955,30 @@ function watchWindows() {
     ntfy.send({ title: e.title, brief, tag: kind });
   }
 }
+// Messages Claude sent with its PushNotification tool (lib/asks.js), one event each, for windows not muted.
+// Web Push shows the message; ntfy, on a public server, says only that Claude sent one. A window's transcript
+// is looked up once per conversation (transcriptFile reads every project folder).
+const asks = asksLib.createAsks();
+const askFiles = new Map(); // Claude conversation id -> its transcript file
+function claudeAsks(live) {
+  const events = [];
+  const keep = new Set();
+  for (const w of live) {
+    const id = w.claude?.sessionId;
+    if (!id) continue;
+    let file = askFiles.get(id);
+    if (!file) { file = transcriptFile({ sessionId: id }); if (!file) continue; askFiles.set(id, file); }
+    keep.add(file);
+    for (const message of asks.since(file)) {
+      if (w.muted) continue;
+      events.push({ kind: 'asked', brief: 'Claude sent you a notification.', title: w.label, body: message, tag: `${w.id}-asked`, url: `/m?w=${w.id}` });
+    }
+  }
+  asks.keepOnly(keep);
+  for (const id of askFiles.keys()) if (!live.some((w) => w.claude?.sessionId === id)) askFiles.delete(id);
+  return events;
+}
+
 // Context near auto-compact, and plan limits nearly used up (lib/alerts.js). Reading every window's transcript
 // usage costs more than the status check, so this runs every 30 seconds, not every 3. Each kind is checked
 // even with its setting off, so turning it on later does not announce what was already there.
@@ -2960,7 +2987,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'away', 'awake', 'context', 'limits', 'battery']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'asked', 'away', 'awake', 'context', 'limits', 'battery']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -3112,7 +3139,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

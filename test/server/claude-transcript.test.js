@@ -564,6 +564,7 @@ test('a tool row names what each call works on, cut at 80 characters', () => {
   assert.equal(w('NotebookEdit', { notebook_path: '/a/n.ipynb' }), 'n.ipynb');
   assert.equal(w('Edit', {}), '');
   assert.equal(w('Grep', { pattern: 'TODO' }), 'TODO');
+  assert.equal(w('PushNotification', { message: 'Build done' }), 'Build done');
   assert.equal(w('WebFetch', { url: 'https://x.org' }), 'https://x.org');
   assert.equal(w('WebSearch', { query: 'q' }), 'q');
   assert.equal(w('Skill', { skill: 'verify' }), 'verify');

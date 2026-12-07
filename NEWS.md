@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Claude's own notifications reach the phone.** When Claude uses its
+  PushNotification tool (for example, after you ask it to tell you when a
+  long task ends), Corral sends the message through Alerts, and through ntfy
+  without the message text. Claude Code sends these to a phone only through
+  Remote Control. A new switch in Alerts, "Claude sends a notification",
+  turns it off.
 - **Tool calls in Chat.** Each run of tool calls between Claude's messages
   shows as one folded line, such as "Ran 10 commands, read 2 files ›". A tap
   opens one row per call (its command's description, file, or pattern), and a

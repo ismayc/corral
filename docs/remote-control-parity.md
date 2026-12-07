@@ -84,7 +84,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Remote Control | Status | Corral now |
 |---|---|---|
 | Push when Claude finishes and when an action is needed | Done | Alerts (web push) and ntfy |
-| A prompt can ask for a push (PushNotification) | Gap | Unverified: no Corral code reads it |
+| A prompt can ask for a push (PushNotification) | Done | Read from the transcript and sent through Alerts and ntfy (switch "Claude sends a notification"); a real send not yet seen |
 | No push while typing in the connected terminal | Partial | Corral mutes per window, not by typing |
 
 ## Environment, context, and changes

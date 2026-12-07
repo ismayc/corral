@@ -1229,7 +1229,7 @@ const TOOL_KINDS = [
   [/^Bash$/, 'ran', 'command', 'commands'], [/^Read$/, 'read', 'file', 'files'],
   [/^(Edit|Write|NotebookEdit|MultiEdit)$/, 'edited', 'file', 'files'], [/^(Grep|Glob)$/, 'ran', 'search', 'searches'],
   [/^(WebFetch|WebSearch)$/, 'looked up', 'page', 'pages'], [/^(Agent|Task)$/, 'ran', 'agent', 'agents'],
-  [/^Skill$/, 'used', 'skill', 'skills'], [/^AskUserQuestion$/, 'asked', 'question', 'questions'],
+  [/^Skill$/, 'used', 'skill', 'skills'], [/^PushNotification$/, 'sent', 'notification', 'notifications'], [/^AskUserQuestion$/, 'asked', 'question', 'questions'],
   [/./, 'used', 'other tool', 'other tools'],
 ];
 function toolsLabel(calls) {
@@ -1697,6 +1697,7 @@ async function renderNotify() {
     kids.push(p(`Notifications are on for this ${/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device'}.`, 'state'),
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
+      pref('asked', 'Claude sends a notification', 'Claude used its PushNotification tool, as when you asked it to tell you when a long task ends. The phone shows its message; ntfy says only that one came.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 80% of the lowest point where the last 4 conversations auto-compacted (160k until 4 are seen).'),
       pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 90%, then 93, 96, 98, and 99%.'),
       pref('battery', 'The Mac runs low on battery', 'At 25%, 10%, and 5% on battery. Sent even when you are at the Mac.'),

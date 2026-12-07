@@ -635,7 +635,7 @@ test('tool calls show as one folded line that opens to a row per call, and stays
   const calls = [
     ['b1', 'Bash', 'Run the tests'], ['b2', 'Bash', ''], ['r1', 'Read', 'm.js'], ['e1', 'Edit', 'm.js'], ['g1', 'Grep', 'TODO'], ['g2', 'Glob', '*.js'],
     ['w1', 'WebFetch', 'x.org'], ['a1', 'Agent', 'Find'], ['s1', 'Skill', 'verify'], ['q1', 'AskUserQuestion', 'Which?'],
-    ['m1', 'mcp__claude_ai_Gmail__search_threads', 'subject:x'], ['m2', 'mcp__easel__chart', ''], ['t1', 'TodoWrite', ''],
+    ['m1', 'mcp__claude_ai_Gmail__search_threads', 'subject:x'], ['m2', 'mcp__easel__chart', ''], ['t1', 'TodoWrite', ''], ['n1', 'PushNotification', 'Done'],
   ].map(([id, name, what]) => ({ id, name, what }));
   let items = [{ who: 'tools', text: '', calls }, { who: 'tools', text: '', calls: [calls[2]] }];
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': () => ({ items }) } });
@@ -643,7 +643,7 @@ test('tool calls show as one folded line that opens to a row per call, and stays
   await settle();
   const heads = () => p.$$('#chat .tools .thead').map((b) => b.textContent);
   assert.deepEqual(heads(), [
-    'Ran 2 commands, read 1 file, edited 1 file, ran 2 searches, looked up 1 page, ran 1 agent, used 1 skill, asked 1 question, used 3 other tools',
+    'Ran 2 commands, read 1 file, edited 1 file, ran 2 searches, looked up 1 page, ran 1 agent, used 1 skill, asked 1 question, used 3 other tools, sent 1 notification',
     'Read 1 file',
   ]);
   const group = p.$('#chat .tools');
