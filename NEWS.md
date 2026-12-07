@@ -10,6 +10,9 @@ in `package.json`.
   was no way back to the window. The image now fills the screen over Chat;
   × or the phone's back closes it, and a tap on the image switches between
   fit to the screen and the image's own size.
+- **ws 8.23.1.** The WebSocket package moves from 8.22.0 past a high
+  severity flaw (memory exhaustion through unbounded pong replies, fixed in
+  8.23.0; Dependabot alert 3).
 
 ## 0.7.0 (December 6, 2026)
 
