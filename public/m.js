@@ -1221,6 +1221,46 @@ function showImage(src, alt) {
   history.pushState({ img: true }, '');
 }
 
+// A run of tool calls between Claude's messages, folded as Remote Control shows it: "Ran 3 commands, read 2
+// files ›". A tap opens the list of calls (kept open across redraws, by the run's first call), and a tap on a
+// call opens its input and result, read from the Mac only then.
+const openTools = new Set();
+const TOOL_KINDS = [
+  [/^Bash$/, 'ran', 'command', 'commands'], [/^Read$/, 'read', 'file', 'files'],
+  [/^(Edit|Write|NotebookEdit|MultiEdit)$/, 'edited', 'file', 'files'], [/^(Grep|Glob)$/, 'ran', 'search', 'searches'],
+  [/^(WebFetch|WebSearch)$/, 'looked up', 'page', 'pages'], [/^(Agent|Task)$/, 'ran', 'agent', 'agents'],
+  [/^Skill$/, 'used', 'skill', 'skills'], [/^AskUserQuestion$/, 'asked', 'question', 'questions'],
+  [/./, 'used', 'other tool', 'other tools'],
+];
+function toolsLabel(calls) {
+  const counts = new Map();
+  for (const c of calls) {
+    const k = TOOL_KINDS.find(([re]) => re.test(c.name));
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const text = [...counts].map(([[, verb, one, many], n]) => `${verb} ${n} ${n === 1 ? one : many}`).join(', ');
+  return text[0].toUpperCase() + text.slice(1);
+}
+// A tool's name as people read it: an MCP tool by its server and tool ("Gmail search_threads").
+const toolName = (name) => (name.startsWith('mcp__') ? name.split('__').slice(1).join(' ').replace(/^claude_ai_/, '') : name);
+function toolsCard(it, id) {
+  const key = it.calls[0].id;
+  const el = h('div', { class: `tools${openTools.has(key) ? ' open' : ''}` });
+  el.append(
+    h('button', { class: 'thead', onclick: () => { if (!openTools.delete(key)) openTools.add(key); el.classList.toggle('open'); } }, toolsLabel(it.calls)),
+    h('div', { class: 'tlist' }, ...it.calls.map((c) => h('button', { class: 'tcall', onclick: () => showTool(id, c) }, h('b', {}, toolName(c.name)), c.what ? ` ${c.what}` : ''))));
+  return el;
+}
+async function showTool(id, c) {
+  const body = h('div', { class: 'tooldetail' }, h('p', { class: 'note' }, 'Reading…'));
+  sheet(toolName(c.name), 'tall', body);
+  let r;
+  try { r = await api(`/api/sessions/${encodeURIComponent(id)}/tool?id=${encodeURIComponent(c.id)}`); } catch { return body.replaceChildren(h('p', { class: 'note' }, 'Could not read this tool call.')); }
+  body.replaceChildren(h('h4', {}, 'Input'), h('pre', {}, r.input),
+    h('h4', {}, r.error ? 'Error' : 'Result'), r.result === null ? h('p', { class: 'note' }, 'Still running.') : h('pre', {}, r.result || '(no output)'),
+    ...(r.cut ? [h('p', { class: 'note' }, 'Cut short. The terminal has the rest.')] : []));
+}
+
 // Pinch to zoom and drag to move, as Photos and Remote Control do: two fingers scale the image (1x to 8x)
 // about the point between them, one finger moves it once zoomed, and a double tap zooms in at that point or
 // back out. Drawn as a transform, so the browser's own page zoom stays out of it (touch-action: none).
@@ -1307,6 +1347,7 @@ function chatItems(r, id) {
     }
     if (it.who === 'file') { els.push(sentCard(it, id)); continue; }
     if (it.who === 'shot') { els.push(shotCard(it, id)); continue; }
+    if (it.who === 'tools') { els.push(toolsCard(it, id)); continue; }
     els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}` }, it.who === 'claude' ? markdown(it.text) : it.text));
   }
   if (r.claude === 'busy') els.push(h('div', { class: 'working' }, 'Claude is working…'));

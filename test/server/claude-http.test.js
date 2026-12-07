@@ -222,7 +222,7 @@ test('a SendUserFile call shows in the conversation as the files sent, with the 
     JSON.stringify(sendFile({ files: [] })), // nothing to show
     JSON.stringify(sendFile(undefined)),
     JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'SendUserFile' } }] } }),
-  ]);
+  ]).filter((it) => it.who !== 'tools'); // a Bash call that names SendUserFile is a tool row, not a sent file
   assert.deepEqual(items, [
     { who: 'claude', text: 'Here it is.', at: 'ts' },
     {
@@ -547,4 +547,26 @@ test('GET /api/sessions/:id/screen gives what a command drew: from its line to t
 test('GET /api/sessions/:id/screen is 409 for a window with no screen to read', () => withServer({ tmux: false }, async (c, req) => {
   const s = c.open('a');
   assert.deepEqual((await req('GET', `/api/sessions/${s.id}/screen`)).json, { error: 'this window has no screen to read' });
+}));
+
+test('an unchanged conversation is answered 304 by its ETag; a changed one, or a tool call, in full', () => withServer({}, async (c, req) => {
+  const s = c.open('a');
+  const id = c.claude(s, { status: 'idle' });
+  const file = c.transcript(id, [{ type: 'user', timestamp: 't', message: { content: 'hi' } }]);
+  const url = `/api/sessions/${s.id}/conversation`;
+  const first = await req('GET', url);
+  assert.equal(first.status, 200);
+  assert.match(first.headers.etag, /^"[\w-]+"$/);
+  assert.equal(first.headers['cache-control'], 'no-cache');
+  const same = await req('GET', url, { headers: { 'if-none-match': first.headers.etag } });
+  assert.deepEqual([same.status, same.text], [304, '']);
+  fs.appendFileSync(file, `${JSON.stringify({ type: 'user', timestamp: 'u', message: { content: 'again' } })}\n`);
+  const changed = await req('GET', url, { headers: { 'if-none-match': first.headers.etag } });
+  assert.deepEqual([changed.status, changed.json.items.length], [200, 2]);
+  // A tool call by its id; a transcript that cannot be read answers 500.
+  fs.appendFileSync(file, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'ls' } }] } })}\n`);
+  assert.deepEqual((await req('GET', `/api/sessions/${s.id}/tool?id=b1`)).json, { name: 'Bash', input: 'ls', result: null, error: false, cut: false });
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  assert.deepEqual((await req('GET', `/api/sessions/${s.id}/tool?id=b1`)).json, { error: 'could not read the transcript' });
 }));

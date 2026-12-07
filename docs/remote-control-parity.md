@@ -27,8 +27,8 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Remote Control | Status | Corral now |
 |---|---|---|
 | Each Claude message its own paragraph, in order (seen) | Partial | Messages of a turn join in one bubble, blank line between |
-| Folded tool rows between messages: "Ran 5 commands ›", "Read re3.png ›", "Ran 3 commands, read and edited +15 ›" (seen) | Gap | Tool calls are not shown in Chat |
-| Expand a tool call to see its input and result ([Share sessions](https://code.claude.com/docs/en/share-sessions.md)) | Gap | Terminal view only |
+| Folded tool rows between messages: "Ran 5 commands ›", "Read re3.png ›", "Ran 3 commands, read and edited +15 ›" (seen) | Done | "Ran 10 commands, read 2 files ›" opens to one row per call; no line counts for edits |
+| Expand a tool call to see its input and result ([Share sessions](https://code.claude.com/docs/en/share-sessions.md)) | Done | A tapped row opens a sheet with the input and the result, read on request |
 | Running step with a timer, "Taking a new scre… 5m 12s" (seen) | Partial | "Claude is working…" plus Claude Code's status lines from the screen |
 | Each image Claude reads, inline under its Read row (seen) | Done | 2a245af |
 | Images Claude sends with SendUserFile (seen in this session) | Done | 3908153 |

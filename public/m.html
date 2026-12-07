@@ -327,6 +327,19 @@
   #chat .sent .fname { font:12px var(--mono); color:var(--muted); overflow-wrap:anywhere; }
   /* An image Claude read, between its messages: the image alone, with a thin frame */
   #chat .shot { padding:4px; }
+  /* A run of tool calls, folded (m.js toolsCard): a grey line that opens to one row per call */
+  #chat .tools { align-self:flex-start; max-width:88%; display:flex; flex-direction:column; gap:2px; }
+  #chat .tools button { font:inherit; color:var(--muted); background:none; border:0; padding:2px 0; text-align:left; }
+  #chat .tools .thead { font-size:14px; }
+  #chat .tools .thead::after { content:'›'; display:inline-block; margin-left:.3em; transition:transform .15s; }
+  #chat .tools.open .thead::after { transform:rotate(90deg); }
+  #chat .tools .tlist { display:none; flex-direction:column; border-left:2px solid var(--rail); padding-left:10px; margin-left:2px; }
+  #chat .tools.open .tlist { display:flex; }
+  #chat .tools .tcall { font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #chat .tools .tcall b { color:var(--text); font-weight:600; }
+  .tooldetail h4 { margin:10px 0 4px; font-size:13px; color:var(--muted); }
+  .tooldetail pre { margin:0; padding:8px 10px; background:var(--term); border-radius:8px; font:12px/1.4 var(--mono);
+                    white-space:pre-wrap; word-break:break-word; max-height:40vh; overflow:auto; }
   /* An image at full size over the page, zoomed and moved by a transform (m.js zoomable): no browser zoom or scroll in it */
   #imgview { position:fixed; inset:0; z-index:40; background:#000; display:flex; }
   #imgview .imgscroll { flex:1; overflow:hidden; display:flex; align-items:center; justify-content:center; touch-action:none; }

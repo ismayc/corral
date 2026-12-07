@@ -1019,7 +1019,7 @@ function conversation(s) {
   // missing one (the phone asked every 3 s and got a 404 for the first minute of each new window).
   const file = transcriptFile(c);
   const MAX = 64 * 1024 * 1024;
-  const items = file ? conversationItems(tailLines(file, MAX)) : [];
+  const items = file ? cachedItems(file, MAX) : [];
   // The files Claude sent with SendUserFile, the only files outside the project that Chat may show.
   s.sentFiles = new Set(items.flatMap((it) => (it.files || []).map((f) => f.path)));
   // And the images Claude read (the newest of each turn), which Chat loads by their tool_use_id.
@@ -1027,9 +1027,50 @@ function conversation(s) {
   // While a prompt or question is open the input box is gone, and the lines under the last rule are its own.
   const screen = s.tmux && !c.waitingFor ? screenLines(s.id) : null;
   return {
-    status: 200, items: items.slice(-300), cut: items.length > 300 || (file ? fs.statSync(file).size > MAX : false),
+    status: 200, items: items.slice(-CHAT_ITEMS), cut: items.length > CHAT_ITEMS || (file ? fs.statSync(file).size > MAX : false),
     claude: c.status, statusLines: screen ? screenStatus(screen) : [],
   };
+}
+
+// Chat asks every 3 s, and with tool rows nearly every line of the tail is looked at, so a transcript's items are
+// kept until its size or time changes (for the last CONV_CACHE_MAX transcripts asked about).
+const CHAT_ITEMS = 500;
+const CONV_CACHE_MAX = 20;
+const convCache = new Map();
+function cachedItems(file, max) {
+  const st = fs.statSync(file);
+  const hit = convCache.get(file);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.items;
+  const items = conversationItems(tailLines(file, max));
+  convCache.delete(file);
+  convCache.set(file, { size: st.size, mtimeMs: st.mtimeMs, items });
+  if (convCache.size > CONV_CACHE_MAX) convCache.delete(convCache.keys().next().value);
+  return items;
+}
+
+// One tool call of a window's conversation, for the sheet a tap on its row in Chat opens: { name, input, result,
+// error, cut }. The input is a command as typed or the input as JSON; the result is its text, with "[an image]"
+// for each picture, or null while the tool still runs. Each is cut at TOOL_TEXT_MAX characters (cut says so).
+const TOOL_TEXT_MAX = 40000;
+function toolDetail(s, id) {
+  if (!/^[\w-]{1,100}$/.test(id || '')) return { status: 400, error: 'no such tool call' };
+  const c = windowClaude(s);
+  const file = c && transcriptFile(c);
+  if (!file) return { status: 404, error: 'no conversation in this window' };
+  let use = null, res = null;
+  const find = (line, test) => { try { return JSON.parse(line).message.content.find(test) || null; } catch { return null; } };
+  for (const l of tailLines(file, 64 * 1024 * 1024)) {
+    if (!use && l.includes(`"id":"${id}"`)) use = find(l, (x) => x?.type === 'tool_use' && x.id === id);
+    else if (!res && l.includes(`"tool_use_id":"${id}"`)) res = find(l, (x) => x?.tool_use_id === id);
+    if (use && res) break;
+  }
+  if (!use) return { status: 404, error: 'no such tool call' };
+  let cut = false;
+  const clip = (t) => { if (t.length <= TOOL_TEXT_MAX) return t; cut = true; return `${t.slice(0, TOOL_TEXT_MAX)}…`; };
+  const input = use.name === 'Bash' && typeof use.input?.command === 'string' ? use.input.command : JSON.stringify(use.input ?? {}, null, 2);
+  const parts = typeof res?.content === 'string' ? [res.content]
+    : (Array.isArray(res?.content) ? res.content : []).map((x) => (x?.type === 'image' ? '[an image]' : typeof x?.text === 'string' ? x.text : ''));
+  return { status: 200, name: use.name, input: clip(input), result: res ? clip(parts.join('\n')) : null, error: Boolean(res?.is_error), cut };
 }
 
 // A file Claude sent to you with the SendUserFile tool (what Remote Control shows): its path, its name, and
@@ -1042,12 +1083,19 @@ function sentFiles(input) {
 // A transcript's lines as the conversation: { who: 'you' | 'claude' | 'note', text, at } items, oldest first,
 // a { who: 'file', text, caption, files, at } item for each SendUserFile call, and a { who: 'shot', id, at }
 // item for each image Claude read (a screenshot it checked, say) where it read it, between its messages, as
-// Remote Control shows them. An image line runs to hundreds of KB of base64, so it is matched, not parsed:
-// Claude Code writes compact JSON, and base64 holds no quotes.
+// Remote Control shows them, and a { who: 'tools', calls, at } item for each run of tool calls between Claude's
+// messages, each call { id, name, what } (what: its command, file, or pattern, cut short). An image line runs to
+// hundreds of KB of base64, so it is matched, not parsed: Claude Code writes compact JSON, and base64 holds no
+// quotes. A tool's input and result are read only when asked for (toolDetail, below).
 const SHOT_LINE = (line) => line.includes('"tool_use_id"') && line.includes('"type":"image"');
 const SHOT_ID = /"tool_use_id":"([^"]+)"/;
 function conversationItems(lines) {
   const items = [];
+  const call = (x, at) => {
+    const last = items[items.length - 1];
+    const c = { id: String(x.id || ''), name: String(x.name || 'tool'), what: toolWhat(x.name, x.input) };
+    if (last?.who === 'tools') last.calls.push(c); else items.push({ who: 'tools', text: '', calls: [c], at });
+  };
   const add = (who, text, at) => {
     const last = items[items.length - 1];
     if (who === 'claude' && last?.who === 'claude') { last.text += `\n\n${text}`; return; }
@@ -1060,7 +1108,7 @@ function conversationItems(lines) {
       continue;
     }
     const user = /"type":\s*"user"/.test(line) && !line.includes('"tool_use_id"');
-    if (!user && !line.includes('"queued_command"') && !(/"type":\s*"assistant"/.test(line) && (/"type":\s*"text"/.test(line) || line.includes('"SendUserFile"')))) continue;
+    if (!user && !line.includes('"queued_command"') && !(/"type":\s*"assistant"/.test(line) && /"type":\s*"(text|tool_use)"/.test(line))) continue;
     let d;
     try { d = JSON.parse(line); } catch { continue; }
     if (d.isSidechain) continue;
@@ -1079,11 +1127,24 @@ function conversationItems(lines) {
           const files = sentFiles(x.input);
           const caption = typeof x.input?.caption === 'string' ? x.input.caption.trim() : '';
           if (files.length) items.push({ who: 'file', text: [...files.map((f) => f.name), caption].filter(Boolean).join('\n'), caption, files, at: d.timestamp });
-        }
+        } else if (x?.type === 'tool_use') call(x, d.timestamp);
       }
     }
   }
   return items;
+}
+
+// What a tool call works on, for its row in Chat: a command's description (or its first line), a file's name, a
+// search pattern, an address, or a skill or agent; at most 80 characters.
+function toolWhat(name, input) {
+  const i = input && typeof input === 'object' ? input : {};
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const pick = name === 'Bash' ? str(i.description) || str(i.command).split('\n')[0]
+    : ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(name) ? path.basename(str(i.file_path) || str(i.notebook_path))
+      : str(i.pattern) || str(i.url) || str(i.query) || str(i.skill) || str(i.description) || str(i.prompt).split('\n')[0]
+        || str(i.questions?.[0]?.question);
+  const t = pick.trim();
+  return t.length > 80 ? `${t.slice(0, 79)}…` : t;
 }
 
 // An image Claude read, by its tool_use_id, from the window's transcript: { type, data } or null. Finding one
@@ -1144,7 +1205,7 @@ function exportConversation(root, id, format) {
   if (!['md', 'html'].includes(format)) return { status: 400, error: 'format is md or html' };
   const file = root && history.fileFor(PROJECTS_DIR(), root, id);
   if (!file) return { status: 404, error: 'no such conversation in this project' };
-  const items = conversationItems(tailLines(file, EXPORT_MAX)).filter((it) => it.who !== 'shot'); // no image in a text export
+  const items = conversationItems(tailLines(file, EXPORT_MAX)).filter((it) => it.who !== 'shot' && it.who !== 'tools'); // the conversation's words only
   const meta = { ...history.summary(file, typedText), dir: root, cut: fs.statSync(file).size > EXPORT_MAX };
   return {
     status: 200, name: history.fileName(meta.title, format),
@@ -2750,7 +2811,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -2797,8 +2858,17 @@ const server = http.createServer(async (req, res) => {
     if (act[2] === 'prompts' && req.method === 'GET') {
       try { const { status, ...r } = promptList(s); return send(res, status, r); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
     }
+    // With tool rows the conversation runs to 150 KB or more, and the phone asks every 3 s, so an unchanged one
+    // is answered 304 by its ETag; the browser then hands the page the copy it kept.
     if (act[2] === 'conversation' && req.method === 'GET') {
-      try { const { status, ...r } = conversation(s); return send(res, status, r); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
+      let status, r;
+      try { ({ status, ...r } = conversation(s)); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
+      if (status !== 200) return send(res, status, r);
+      const body = JSON.stringify(r);
+      const tag = `"${crypto.createHash('sha1').update(body).digest('base64url')}"`;
+      if (req.headers['if-none-match'] === tag) { res.writeHead(304, { ETag: tag, 'Cache-Control': 'no-cache' }); return res.end(); }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', ETag: tag, 'Cache-Control': 'no-cache' });
+      return res.end(body);
     }
     // An image Claude sent with SendUserFile, for Chat: only a path the conversation names, sandboxed as
     // /api/image is. The phone reads the conversation first, so the list is there unless the server restarted.
@@ -2818,6 +2888,9 @@ const server = http.createServer(async (req, res) => {
       if (r.error) return send(res, r.status, { error: r.error });
       res.writeHead(200, { 'Content-Type': r.type, ...IMAGE_HEADERS });
       return res.end(r.data);
+    }
+    if (act[2] === 'tool' && req.method === 'GET') {
+      try { const { status, ...r } = toolDetail(s, url.searchParams.get('id')); return send(res, status, r); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
     }
     if (act[2] === 'screen' && req.method === 'GET') {
       const cmd = url.searchParams.get('cmd');
@@ -3037,7 +3110,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

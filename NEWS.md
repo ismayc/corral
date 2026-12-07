@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Tool calls in Chat.** Each run of tool calls between Claude's messages
+  shows as one folded line, such as "Ran 10 commands, read 2 files ›". A tap
+  opens one row per call (its command's description, file, or pattern), and a
+  tap on a row opens the call's input and result. Chat now keeps the last 500
+  items, and an unchanged conversation is answered with a 304, so the poll
+  every 3 seconds sends no body.
 - **Command output in Chat.** `/context`, `/usage`, `/cost`, `/status`,
   `/mcp`, and other commands that only draw on the screen (Claude Code keeps
   their output out of the transcript) open a sheet when sent from Chat. It

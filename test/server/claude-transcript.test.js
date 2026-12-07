@@ -174,7 +174,7 @@ test('conversation says so when Claude is not running, and is empty before the f
   assert.deepEqual([r.status, r.items, r.cut], [200, [], false]);
 });
 
-test('conversation lists what you typed and what Claude wrote, oldest first, without tool calls', () => {
+test('conversation lists what you typed, what Claude wrote, and its tool calls folded between, oldest first', () => {
   const { c, s, sessionId } = withClaude();
   c.transcript(sessionId, [
     user('hello', { timestamp: 't1' }),
@@ -189,7 +189,10 @@ test('conversation lists what you typed and what Claude wrote, oldest first, wit
     status: 200, cut: false, claude: 'idle', statusLines: [],
     items: [
       { who: 'you', text: 'hello', at: 't1' },
-      { who: 'claude', text: 'Hi!\n\nRan it.', at: 't2' },
+      { who: 'claude', text: 'Hi!', at: 't2' },
+      { who: 'tools', text: '', calls: [{ id: 't1', name: 'Bash', what: 'ls' }], at: 't3' },
+      { who: 'claude', text: 'Ran it.', at: 't4' },
+      { who: 'tools', text: '', calls: [{ id: 't1', name: 'Bash', what: 'ls' }], at: 't4' },
       { who: 'you', text: '/model opus', at: 't5' },
       { who: 'claude', text: 'Switched.', at: 't6' },
     ],
@@ -238,14 +241,14 @@ test('conversation counts photos in a message', () => {
   assert.equal(c.srv.conversation(s).items[0].text, 'what is this\n\n[a photo]');
 });
 
-test('conversation returns the last 300 items and flags the cut', () => {
+test('conversation returns the last 500 items and flags the cut', () => {
   const { c, s, sessionId } = withClaude();
-  c.transcript(sessionId, Array.from({ length: 305 }, (_, i) => user(`m${i}`)));
+  c.transcript(sessionId, Array.from({ length: 505 }, (_, i) => user(`m${i}`)));
   const r = c.srv.conversation(s);
-  assert.equal(r.items.length, 300);
+  assert.equal(r.items.length, 500);
   assert.equal(r.items[0].text, 'm5');
   assert.equal(r.cut, true);
-  c.transcript(sessionId, Array.from({ length: 300 }, (_, i) => user(`m${i}`)));
+  c.transcript(sessionId, Array.from({ length: 500 }, (_, i) => user(`m${i}`, { timestamp: 'later' })));
   assert.equal(c.srv.conversation(s).cut, false);
 });
 
@@ -550,4 +553,92 @@ test('lastSent gives the last prompt with when you sent it, kept across reads, a
   c2.transcript(id2, [assistant([text('hello')])]);
   assert.equal(c2.srv.lastSent({ sessionId: id2 }), null);
   assert.deepEqual(c2.srv.overview().find((w) => w.id === s2.id).claude.lastPromptAt, null);
+});
+
+test('a tool row names what each call works on, cut at 80 characters', () => {
+  const { c } = withClaude();
+  const w = c.srv.toolWhat;
+  assert.equal(w('Bash', { command: 'npm test', description: 'Run the tests' }), 'Run the tests');
+  assert.equal(w('Bash', { command: 'git status\ngit log' }), 'git status');
+  assert.equal(w('Read', { file_path: '/a/b/server.js' }), 'server.js');
+  assert.equal(w('NotebookEdit', { notebook_path: '/a/n.ipynb' }), 'n.ipynb');
+  assert.equal(w('Edit', {}), '');
+  assert.equal(w('Grep', { pattern: 'TODO' }), 'TODO');
+  assert.equal(w('WebFetch', { url: 'https://x.org' }), 'https://x.org');
+  assert.equal(w('WebSearch', { query: 'q' }), 'q');
+  assert.equal(w('Skill', { skill: 'verify' }), 'verify');
+  assert.equal(w('Agent', { description: 'Find files' }), 'Find files');
+  assert.equal(w('Agent', { prompt: 'Line one\nline two' }), 'Line one');
+  assert.equal(w('AskUserQuestion', { questions: [{ question: 'Which?' }] }), 'Which?');
+  assert.equal(w('AskUserQuestion', { questions: 'no' }), '');
+  assert.equal(w('Other', null), '');
+  assert.equal(w('Other', { pattern: 7 }), '');
+  assert.equal(w('Bash', { description: 'x'.repeat(90) }), `${'x'.repeat(79)}…`);
+});
+
+test('tool calls in a row share one item; text, an image, or a sent file starts another', () => {
+  const { c } = withClaude();
+  const line = (o) => JSON.stringify(o);
+  const items = c.srv.conversationItems([
+    line(assistant([{ type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/x/shot.png' } }], { timestamp: 'a' })),
+    line(user([{ type: 'tool_result', tool_use_id: 'r1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA' } }] }], { timestamp: 'b' })),
+    line(assistant([{ type: 'tool_use', name: 'Glob' }, { type: 'tool_use', id: 'g2', name: 'Grep', input: { pattern: 'p' } }, { type: 'tool_use', id: 'z' }], { timestamp: 'c' })),
+    line(assistant([{ type: 'tool_use', id: 's1', name: 'SendUserFile', input: { files: ['/x/a.png'] } }], { timestamp: 'd' })),
+    line(assistant([{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'ls' } }], { timestamp: 'e' })),
+  ]);
+  assert.deepEqual(items.map((i) => [i.who, (i.calls || []).map((x) => `${x.id}:${x.name}:${x.what}`)]), [
+    ['tools', ['r1:Read:shot.png']], ['shot', []], ['tools', [':Glob:', 'g2:Grep:p', 'z:tool:']], ['file', []], ['tools', ['b1:Bash:ls']],
+  ]);
+});
+
+test('a tool call\'s input and result come from the transcript when asked for', () => {
+  const { c, s, sessionId } = withClaude();
+  const line = (o) => JSON.stringify(o);
+  const use = (id, name, input) => assistant([{ type: 'tool_use', id, name, input }]);
+  const res = (id, content, extra = {}) => user([{ type: 'tool_result', tool_use_id: id, content, ...extra }]);
+  c.transcript(sessionId, [
+    use('b1', 'Bash', { command: 'npm test' }), res('b1', 'all passed'),
+    use('r1', 'Read', { file_path: '/x.png' }), res('r1', [{ type: 'image', source: {} }, { type: 'text', text: 'note' }, { type: 'other' }, null]),
+    use('e1', 'Bash', { command: 'false' }), res('e1', 'boom', { is_error: true }),
+    use('w1', 'Wait', undefined),
+    use('n1', 'Odd', {}), res('n1', 42),
+    use('big', 'Bash', { command: 'c'.repeat(40001) }), res('big', 'r'.repeat(40001)),
+    '{"id":"bad1", broken', use('bad1', 'Bash', { command: 'ok' }),
+    assistant([{ type: 'text', text: 'names it', id: 'n2' }]), // the id, but on no tool call
+  ]);
+  const d = (id) => c.srv.toolDetail(s, id);
+  assert.deepEqual(d('b1'), { status: 200, name: 'Bash', input: 'npm test', result: 'all passed', error: false, cut: false });
+  assert.deepEqual(d('r1'), { status: 200, name: 'Read', input: '{\n  "file_path": "/x.png"\n}', result: '[an image]\nnote\n\n', error: false, cut: false });
+  assert.deepEqual(d('e1'), { status: 200, name: 'Bash', input: 'false', result: 'boom', error: true, cut: false });
+  assert.deepEqual(d('w1'), { status: 200, name: 'Wait', input: '{}', result: null, error: false, cut: false });
+  assert.deepEqual(d('n1').result, '');
+  const big = d('big');
+  assert.deepEqual([big.input.length, big.result.length, big.cut], [40001, 40001, true]);
+  assert.equal(d('bad1').input, 'ok'); // a broken line naming the call is passed over
+  assert.deepEqual(d('nope'), { status: 404, error: 'no such tool call' });
+  assert.deepEqual(d('n2'), { status: 404, error: 'no such tool call' });
+  assert.deepEqual(d('bad id!'), { status: 400, error: 'no such tool call' });
+  assert.deepEqual(d(null), { status: 400, error: 'no such tool call' });
+  const { c: c2, s: s2 } = withClaude();
+  fs.rmSync(path.join(c2.home, '.claude/projects'), { recursive: true, force: true });
+  assert.deepEqual(c2.srv.toolDetail(s2, 'b1'), { status: 404, error: 'no conversation in this window' });
+  assert.deepEqual(c2.srv.toolDetail(c2.open('none'), 'b1'), { status: 404, error: 'no conversation in this window' });
+});
+
+test('the conversation is parsed again only when its transcript changes, for the last 20 transcripts', () => {
+  const { c, s, sessionId } = withClaude();
+  const file = c.transcript(sessionId, [user('one', { timestamp: 'a' })]);
+  const first = c.srv.conversation(s).items;
+  assert.equal(c.srv.conversation(s).items[0], first[0]); // the same object: not parsed again
+  fs.appendFileSync(file, `${JSON.stringify(user('two', { timestamp: 'b' }))}\n`);
+  assert.deepEqual(c.srv.conversation(s).items.map((i) => i.text), ['one', 'two']);
+  // 21 other windows push the first out, and it is parsed again.
+  for (let i = 0; i < 21; i++) {
+    const w = c.open(`w${i}`);
+    c.transcript(c.claude(w, { status: 'idle' }), [user(`x${i}`)]);
+    c.srv.conversation(w);
+  }
+  const again = c.srv.conversation(s).items;
+  assert.notEqual(again[0], first[0]);
+  assert.deepEqual(again.map((i) => i.text), ['one', 'two']);
 });

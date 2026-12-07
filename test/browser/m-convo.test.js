@@ -629,3 +629,56 @@ test('a command sent from Terminal opens no output sheet', async () => {
   p.$('#send').click();
   assert.equal(p.$('#gen').hidden, true);
 });
+
+test('tool calls show as one folded line that opens to a row per call, and stays open across redraws', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const calls = [
+    ['b1', 'Bash', 'Run the tests'], ['b2', 'Bash', ''], ['r1', 'Read', 'm.js'], ['e1', 'Edit', 'm.js'], ['g1', 'Grep', 'TODO'], ['g2', 'Glob', '*.js'],
+    ['w1', 'WebFetch', 'x.org'], ['a1', 'Agent', 'Find'], ['s1', 'Skill', 'verify'], ['q1', 'AskUserQuestion', 'Which?'],
+    ['m1', 'mcp__claude_ai_Gmail__search_threads', 'subject:x'], ['m2', 'mcp__easel__chart', ''], ['t1', 'TodoWrite', ''],
+  ].map(([id, name, what]) => ({ id, name, what }));
+  let items = [{ who: 'tools', text: '', calls }, { who: 'tools', text: '', calls: [calls[2]] }];
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': () => ({ items }) } });
+  await p.openWin('a');
+  await settle();
+  const heads = () => p.$$('#chat .tools .thead').map((b) => b.textContent);
+  assert.deepEqual(heads(), [
+    'Ran 2 commands, read 1 file, edited 1 file, ran 2 searches, looked up 1 page, ran 1 agent, used 1 skill, asked 1 question, used 3 other tools',
+    'Read 1 file',
+  ]);
+  const group = p.$('#chat .tools');
+  assert.equal(group.classList.contains('open'), false);
+  group.querySelector('.thead').click();
+  assert.equal(group.classList.contains('open'), true);
+  assert.deepEqual([...group.querySelectorAll('.tcall')].slice(0, 2).map((b) => b.textContent), ['Bash Run the tests', 'Bash']);
+  assert.deepEqual([...group.querySelectorAll('.tcall b')].slice(10, 12).map((b) => b.textContent), ['Gmail search_threads', 'easel chart']);
+  // A new message redraws the conversation; the open run stays open, the other stays shut.
+  items = [...items, { who: 'claude', text: 'Done.' }];
+  mock.timers.tick(3000);
+  await settle();
+  assert.deepEqual(p.$$('#chat .tools').map((t) => t.classList.contains('open')), [true, false]);
+  p.$('#chat .tools .thead').click();
+  assert.equal(p.$('#chat .tools').classList.contains('open'), false);
+});
+
+test('a tapped tool call opens its input and result, says when it still runs or failed, and when it was cut', async () => {
+  const replies = {
+    b1: { name: 'Bash', input: 'npm test', result: 'ok', error: false, cut: false },
+    b2: { name: 'Bash', input: 'false', result: '', error: true, cut: true },
+    b3: { name: 'Bash', input: 'sleep 9', result: null, error: false, cut: false },
+  };
+  const calls = ['b1', 'b2', 'b3', 'b4'].map((id) => ({ id, name: 'Bash', what: id }));
+  const p = await phone([A()], { routes: {
+    'GET /api/sessions/a/conversation': { items: [{ who: 'tools', text: '', calls }] },
+    'GET /api/sessions/a/tool': (r) => replies[r.query.id] || { __reply: true, status: 404, body: { error: 'no' } },
+  } });
+  await p.openWin('a');
+  await settle();
+  const open = async (i) => { p.$$('#chat .tcall')[i].click(); await settle(); return p.$$('#genbody .tooldetail > *').map((e) => [e.tagName, e.textContent]); };
+  assert.deepEqual(await open(0), [['H4', 'Input'], ['PRE', 'npm test'], ['H4', 'Result'], ['PRE', 'ok']]);
+  assert.equal(p.text('#genbody .tooldetail'), 'Inputnpm testResultok'); // no stray text such as "null"
+  assert.equal(p.text('#gentitle'), 'Bash');
+  assert.deepEqual(await open(1), [['H4', 'Input'], ['PRE', 'false'], ['H4', 'Error'], ['PRE', '(no output)'], ['P', 'Cut short. The terminal has the rest.']]);
+  assert.deepEqual(await open(2), [['H4', 'Input'], ['PRE', 'sleep 9'], ['H4', 'Result'], ['P', 'Still running.']]);
+  assert.deepEqual(await open(3), [['P', 'Could not read this tool call.']]);
+});
