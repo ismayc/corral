@@ -196,11 +196,6 @@ test('a tapped image opens at full size over the page, and × or the phone\'s ba
   assert.equal(tap.defaultPrevented, true); // the page stays: a Home Screen page has no way back from another
   const view = p.$('#imgview');
   assert.deepEqual([view.querySelector('img').getAttribute('src'), view.querySelector('img').alt], ['/api/sessions/a/sent-file?shot=toolu_1', 'An image Claude read']);
-  // A tap on the image switches between fit and its own size.
-  view.querySelector('img').click();
-  assert.equal(view.classList.contains('full'), true);
-  view.querySelector('img').click();
-  assert.equal(view.classList.contains('full'), false);
   await goBack(p);
   assert.equal(p.$('#imgview'), null);
   assert.equal(p.$('#convo').hidden, false); // still in the window
@@ -210,6 +205,61 @@ test('a tapped image opens at full size over the page, and × or the phone\'s ba
   await popped;
   assert.equal(p.$('#imgview'), null);
   assert.equal(p.$('#convo').hidden, false);
+});
+
+test('the full-size image zooms with a pinch about the fingers, moves with one finger, and zooms in or out with a double tap', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [{ who: 'shot', text: '', id: 'toolu_1' }] } } });
+  await p.openWin('a');
+  await settle();
+  p.$('#chat .shot a').click();
+  const area = p.$('#imgview .imgscroll');
+  const img = area.querySelector('img');
+  // A 400 x 800 screen with a 400 x 300 image fitted in its middle (center 200, 400).
+  area.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 800 });
+  for (const [el, w, hgt] of [[area, 400, 800], [img, 400, 300]]) {
+    Object.defineProperty(el, el === area ? 'clientWidth' : 'offsetWidth', { value: w });
+    Object.defineProperty(el, el === area ? 'clientHeight' : 'offsetHeight', { value: hgt });
+  }
+  const at = (type, id, x, y) => fire(area, `pointer${type}`, { pointerId: id, clientX: x, clientY: y });
+  const zoom = () => img.style.transform;
+  assert.equal(fire(area, 'gesturestart').defaultPrevented, true); // Safari's page zoom stays out
+  // Two fingers 100 px apart spread to 200 px: 2x, with the point under their middle kept under it.
+  at('down', 1, 150, 400); at('down', 2, 250, 400);
+  at('move', 2, 350, 400);
+  assert.equal(zoom(), 'translate(50px, 0px) scale(2)');
+  // One finger lifts and the other moves the image, but never past its edge (200 px each way at 2x).
+  at('up', 2, 350, 400);
+  at('move', 1, 250, 400);
+  assert.equal(zoom(), 'translate(150px, 0px) scale(2)');
+  at('move', 1, 450, 400);
+  assert.equal(zoom(), 'translate(200px, 0px) scale(2)');
+  at('move', 9, 0, 0); at('up', 9, 0, 0); // a pointer that never came down changes nothing
+  at('up', 1, 450, 400); // not a tap: it moved
+  // Pinching in stops at 1x, back in the middle; a cancelled finger ends its part.
+  at('down', 1, 100, 400); at('down', 2, 300, 400);
+  at('move', 2, 110, 400);
+  assert.equal(zoom(), 'translate(0px, 0px) scale(1)');
+  at('cancel', 2, 110, 400); at('up', 1, 100, 400);
+  // Two fingers on one spot cannot scale; a finger at 1x does not move the image.
+  at('down', 1, 10, 10); at('down', 2, 10, 10); at('move', 2, 60, 10); at('up', 1, 10, 10); at('up', 2, 60, 10);
+  assert.equal(zoom(), 'translate(0px, 0px) scale(1)');
+  // A double tap zooms in 2.5x at the tapped point, and another zooms back out.
+  mock.timers.enable({ apis: ['Date'], now: 10000 });
+  const tapAt = (x, y, ms = 100) => { mock.timers.tick(ms); at('down', 1, x, y); at('up', 1, x, y); };
+  at('down', 1, 300, 500); at('move', 1, 302, 500); at('up', 1, 302, 500); // a tap may wobble a little
+  tapAt(302, 500);
+  assert.equal(zoom(), 'translate(-153px, 0px) scale(2.5)');
+  assert.match(img.style.transition, /transform/);
+  tapAt(302, 500); tapAt(302, 500);
+  assert.equal(zoom(), 'translate(0px, 0px) scale(1)');
+  // Taps too far apart in time or place, a cancelled touch, and a drag are not double taps.
+  tapAt(100, 100); tapAt(100, 100, 400); // too slow
+  tapAt(300, 300); // too far from the last
+  at('down', 1, 300, 300); at('cancel', 1, 300, 300); // would be a double tap, but the touch was cancelled
+  tapAt(500, 500, 400);
+  at('down', 1, 500, 500); at('move', 1, 540, 500); at('up', 1, 540, 500); // a drag
+  assert.equal(zoom(), 'translate(0px, 0px) scale(1)');
+  assert.equal(img.style.transition, ''); // a new touch stops the zoom animation
 });
 
 test('Terminal hides the conversation, stops reading it, and is remembered; Chat brings it back', async () => {

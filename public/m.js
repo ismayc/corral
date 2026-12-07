@@ -1187,14 +1187,79 @@ function imageLink(src, alt) {
   a.append(h('img', { src, alt, loading: 'lazy', onerror: () => a.replaceWith(h('div', { class: 'fname' }, 'This image could not be shown.')) }));
   return a;
 }
-// The full-size view: × (or the phone's back) closes it and leaves the conversation where it was. A tap on the
-// image switches between fit to the screen and the image's own size, to read a screenshot's small text.
+// The full-size view: × (or the phone's back) closes it and leaves the conversation where it was. The image
+// fits the screen and zooms as in Photos (zoomable, below).
 function showImage(src, alt) {
-  const box = h('div', { id: 'imgview' },
-    h('button', { class: 'imgclose', 'aria-label': 'Close', onclick: () => history.back() }, '×'),
-    h('div', { class: 'imgscroll' }, h('img', { src, alt, onclick: () => box.classList.toggle('full') })));
-  document.body.append(box);
+  const img = h('img', { src, alt, draggable: 'false' });
+  const area = h('div', { class: 'imgscroll' }, img);
+  document.body.append(h('div', { id: 'imgview' }, area, h('button', { class: 'imgclose', 'aria-label': 'Close', onclick: () => history.back() }, '×')));
+  zoomable(img, area);
   history.pushState({ img: true }, '');
+}
+
+// Pinch to zoom and drag to move, as Photos and Remote Control do: two fingers scale the image (1x to 8x)
+// about the point between them, one finger moves it once zoomed, and a double tap zooms in at that point or
+// back out. Drawn as a transform, so the browser's own page zoom stays out of it (touch-action: none).
+const ZOOM_MAX = 8, ZOOM_TAP = 2.5, TAP_MS = 300, TAP_SLOP = 10;
+function zoomable(img, area) {
+  let s = 1, x = 0, y = 0; // scale, and the image's center offset from the area's, in px
+  const pts = new Map(); // the fingers down: pointerId -> {x, y}
+  let g = null; // this gesture's start: scale, offset, and the fingers' middle and spread
+  let tapOk = false, tap = null; // whether the touch can still be a tap; the last tap
+  const center = () => { const r = area.getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; };
+  // Keeps a zoomed image over the area (no dragging it off screen), then draws it.
+  const draw = () => {
+    const mx = Math.max(0, (img.offsetWidth * s - area.clientWidth) / 2);
+    const my = Math.max(0, (img.offsetHeight * s - area.clientHeight) / 2);
+    x = Math.min(mx, Math.max(-mx, x));
+    y = Math.min(my, Math.max(-my, y));
+    img.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  };
+  const begin = () => {
+    const [a, b = a] = pts.values();
+    g = { s, x, y, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  };
+  area.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari's own pinch zoom
+  area.addEventListener('pointerdown', (e) => {
+    tapOk = !pts.size;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size > 1) tapOk = false;
+    img.style.transition = '';
+    begin();
+  });
+  area.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const [a, b = a] = pts.values();
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (Math.hypot(mx - g.mx, my - g.my) > TAP_SLOP) tapOk = false;
+    const { cx, cy } = center();
+    if (pts.size > 1 && g.d) {
+      // The point of the image that was under the fingers' middle stays under it.
+      const ns = Math.min(ZOOM_MAX, Math.max(1, (g.s * Math.hypot(a.x - b.x, a.y - b.y)) / g.d));
+      x = mx - cx - (ns * (g.mx - cx - g.x)) / g.s;
+      y = my - cy - (ns * (g.my - cy - g.y)) / g.s;
+      s = ns;
+    } else if (s > 1) {
+      x = g.x + mx - g.mx;
+      y = g.y + my - g.my;
+    }
+    draw();
+  });
+  const up = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    if (pts.size) return begin(); // one finger left: it goes on moving the image
+    if (!tapOk || e.type === 'pointercancel') return;
+    const now = Date.now();
+    if (!tap || now - tap.t > TAP_MS || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 3 * TAP_SLOP) { tap = { t: now, x: e.clientX, y: e.clientY }; return; }
+    tap = null;
+    const { cx, cy } = center();
+    if (s > 1) { s = 1; x = 0; y = 0; } else { s = ZOOM_TAP; x = (e.clientX - cx) * (1 - ZOOM_TAP); y = (e.clientY - cy) * (1 - ZOOM_TAP); }
+    img.style.transition = 'transform .2s ease-out';
+    draw();
+  };
+  area.addEventListener('pointerup', up);
+  area.addEventListener('pointercancel', up);
 }
 function closeImage() {
   const box = $('#imgview');

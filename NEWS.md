@@ -3,6 +3,14 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Pinch to zoom a Chat image.** The full-size image zooms as in Photos and
+  Remote Control: two fingers scale it (up to 8x) about the point between
+  them, one finger moves it once zoomed, and a double tap zooms in at that
+  point or back out. This replaces 0.7.1's tap to switch between fit and the
+  image's own size.
+
 ## 0.7.1 (December 6, 2026)
 
 - **A tapped Chat image opens over the page.** In 0.7.0 a tap opened the
