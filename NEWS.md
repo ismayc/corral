@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.8.0 (December 7, 2026)
 
 - **Background agents in Chat.** When Claude runs subagents in the background,
   Chat shows "2 agents in the background ›" under the status lines. It opens
