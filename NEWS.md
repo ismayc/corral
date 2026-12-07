@@ -3,6 +3,21 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## 0.8.1 (December 7, 2026)
+
+- **Questions and permission prompts from Claude Code 2.1.339.** That
+  version redrew both dialogs (a new footer, answers further in, an "Ask"
+  row over each question, "Type something else", and a review step with a
+  footer), and Corral read none of them: questions showed in neither phone
+  Chat nor the Mac page's panel, and the phone could not answer permission
+  prompts. Corral now reads the old and the new layouts, in wide and
+  39-column windows.
+- **The context percentage matches Claude Code's.** Since Claude Code
+  2.1.337 the status line counts context against the auto-compact window,
+  so Corral's figure and the status line's disagreed for the same session
+  (16% against 41%). When the status line has saved its figure in the last
+  two minutes, Corral shows that one.
+
 ## 0.8.0 (December 7, 2026)
 
 - **Background agents in Chat.** When Claude runs subagents in the background,
