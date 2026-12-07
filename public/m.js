@@ -1168,9 +1168,22 @@ function sentCard(it, id) {
   const src = (f) => `/api/sessions/${encodeURIComponent(id)}/sent-file?path=${encodeURIComponent(f.path)}&v=${encodeURIComponent(it.at || '')}`;
   return h('div', { class: 'msg claude sent' },
     ...it.files.map((f) => (f.image
-      ? h('a', { href: src(f), target: '_blank', rel: 'noopener' }, h('img', { src: src(f), alt: f.name }))
+      ? imageLink(src(f), f.name)
       : h('div', { class: 'fname' }, `📎 ${f.name}`))),
     it.caption ? h('div', {}, it.caption) : null);
+}
+// An image Claude read (a screenshot it checked, say), where it read it, as Remote Control shows it. The
+// image is in the transcript, found by its tool_use_id.
+function shotCard(it, id) {
+  return h('div', { class: 'msg claude sent shot' },
+    imageLink(`/api/sessions/${encodeURIComponent(id)}/sent-file?shot=${encodeURIComponent(it.id)}`, 'An image Claude read'));
+}
+// An image that opens at full size on a tap. It loads only when it scrolls near the view, and one that cannot
+// be drawn says so.
+function imageLink(src, alt) {
+  const a = h('a', { href: src, target: '_blank', rel: 'noopener' });
+  a.append(h('img', { src, alt, loading: 'lazy', onerror: () => a.replaceWith(h('div', { class: 'fname' }, 'This image could not be shown.')) }));
+  return a;
 }
 
 function chatItems(r, id) {
@@ -1188,6 +1201,7 @@ function chatItems(r, id) {
       lastDay = day;
     }
     if (it.who === 'file') { els.push(sentCard(it, id)); continue; }
+    if (it.who === 'shot') { els.push(shotCard(it, id)); continue; }
     els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}` }, it.who === 'claude' ? markdown(it.text) : it.text));
   }
   if (r.claude === 'busy') els.push(h('div', { class: 'working' }, 'Claude is working…'));

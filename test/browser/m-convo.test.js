@@ -173,6 +173,19 @@ test('a file Claude sent shows as its image, which opens at full size, or by nam
   assert.equal(p.$$('#chat > div').length, 4);
 });
 
+test('an image Claude read shows between its messages, loads when near the view, and says so if it cannot be drawn', async () => {
+  const items = [{ who: 'claude', text: 'Taking a screenshot.' }, { who: 'shot', text: '', id: 'toolu_1' }, { who: 'claude', text: 'It looks right.' }];
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items } } });
+  await p.openWin('a');
+  await settle();
+  assert.deepEqual(bubbles(p).map((b) => b[0]), ['msg claude md', 'msg claude sent shot', 'msg claude md']);
+  const img = p.$('#chat .shot img');
+  const src = '/api/sessions/a/sent-file?shot=toolu_1';
+  assert.deepEqual([img.getAttribute('src'), img.getAttribute('loading'), img.alt, img.parentElement.getAttribute('href')], [src, 'lazy', 'An image Claude read', src]);
+  img.onerror();
+  assert.equal(p.text('#chat .shot'), 'This image could not be shown.');
+});
+
 test('Terminal hides the conversation, stops reading it, and is remembered; Chat brings it back', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });

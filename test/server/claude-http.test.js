@@ -264,7 +264,90 @@ test('GET /api/sessions/:id/sent-file sends only an image the conversation says 
   assert.equal((await req('GET', url(shot))).status, 404);
 }));
 
-test('GET /api/sessions/:id/prompts lists every prompt typed, or why there are none',() => withServer({}, async (c, req) => {
+// A tool result line carrying an image, as Claude Code writes it after a Read of a picture.
+const readImage = (toolId, { type = 'image/png', data = png, ts = 'ti', sidechain = false, extra = {} } = {}) => ({
+  parentUuid: 'p', isSidechain: sidechain, type: 'user', timestamp: ts,
+  message: { role: 'user', content: [{ tool_use_id: toolId, type: 'tool_result', content: [{ type: 'image', source: { type: 'base64', media_type: type, data } }] }] },
+  ...extra,
+});
+
+test('each image Claude read shows in the conversation where it read it, between its messages', () => {
+  const c = setup();
+  const line = (o) => JSON.stringify(o);
+  const say = (text) => line({ type: 'assistant', timestamp: 'ta', message: { content: [{ type: 'text', text }] } });
+  const items = c.srv.conversationItems([
+    line({ type: 'user', timestamp: 't0', message: { content: 'look' } }),
+    say('First I take a screenshot.'),
+    line(readImage('toolu_1')),
+    say('It looks right.'),
+    say('Now the second one.'),
+    line(readImage('toolu_2', { ts: null })), // no time
+    line(readImage('toolu_3', { sidechain: true })), // a subagent's read: not in the conversation
+    '{"tool_use_id": "spaced", "type":"image"}', // not compact JSON: no id to load it by
+  ]);
+  assert.deepEqual(items, [
+    { who: 'you', text: 'look', at: 't0' },
+    { who: 'claude', text: 'First I take a screenshot.', at: 'ta' },
+    { who: 'shot', text: '', id: 'toolu_1', at: 'ti' },
+    { who: 'claude', text: 'It looks right.\n\nNow the second one.', at: 'ta' },
+    { who: 'shot', text: '', id: 'toolu_2', at: undefined },
+  ]);
+});
+
+test('GET /api/sessions/:id/sent-file?shot= sends an image Claude read, from the transcript, and keeps it', () => withServer({}, async (c, req) => {
+  const s = c.open('a');
+  const url = (id) => `/api/sessions/${s.id}/sent-file?shot=${id}`;
+  assert.deepEqual((await req('GET', url('toolu_1'))).json, { error: 'no such image in this window\'s conversation' });
+  const id = c.claude(s, { status: 'idle' });
+  const gif = Buffer.from('GIF89a').toString('base64');
+  const file = c.transcript(id, [
+    readImage('toolu_1'),
+    readImage('toolu_2', { type: 'image/gif', data: gif }),
+    readImage('toolu_svg', { type: 'image/svg+xml' }), // script can hide in an SVG: never drawn
+    readImage('toolu_side', { sidechain: true }), // a subagent's: not in the conversation, so never kept
+    // A text result first, and the image in another tool's result.
+    { type: 'user', message: { content: [{ tool_use_id: 'toolu_str', type: 'tool_result', content: 'words' }, readImage('toolu_y').message.content[0]] } },
+    // An image by address, an image with no source, and a text part: nothing to draw.
+    { type: 'user', message: { content: [null, { tool_use_id: 'toolu_url', type: 'tool_result', content: [{ type: 'image', source: { type: 'url', url: 'u' } }, { type: 'image' }, null, { type: 'text', text: 't' }] }] } },
+  ]);
+  fs.appendFileSync(file, '{"tool_use_id":"toolu_bad", "type":"image", not json\n{"tool_use_id": "spaced", "type":"image"}\n');
+  delete s.sentFiles; // the first request reads the conversation itself
+  const r = await req('GET', url('toolu_2'));
+  assert.deepEqual([r.status, r.headers['content-type'], r.text], [200, 'image/gif', 'GIF89a']);
+  assert.match(r.headers['content-security-policy'], /sandbox/);
+  // That one read kept the conversation's other images too.
+  assert.deepEqual([...c.srv.shotCache.keys()], ['toolu_1', 'toolu_2']);
+  for (const bad of ['toolu_svg', 'toolu_str', 'toolu_url', 'toolu_bad', 'toolu_none']) {
+    s.shotIds.add(bad); // as if the conversation listed it
+    assert.equal((await req('GET', url(bad))).status, 404, bad);
+  }
+  // A kept image comes without reading the file again.
+  fs.writeFileSync(file, '');
+  assert.equal((await req('GET', url('toolu_1'))).status, 200);
+}));
+
+test('an image Claude read is not found once its window has no Claude or no transcript', () => {
+  const c = setup();
+  const s = c.open('a');
+  s.shotIds = new Set(['toolu_1']);
+  assert.equal(c.srv.shotImage(s, 'toolu_1'), null);
+  c.claude(s, { status: 'idle' }); // Claude, but no transcript yet
+  assert.equal(c.srv.shotImage(s, 'toolu_1'), null);
+});
+
+test('kept images stay under 64 MB in all, dropping the oldest, never the one just kept', () => {
+  const c = setup();
+  const big = (mb) => ({ type: 'image/png', data: { length: mb * 1024 * 1024 } });
+  c.srv.keepShot('a', big(30));
+  c.srv.keepShot('b', big(30));
+  assert.deepEqual([...c.srv.shotCache.keys()], ['a', 'b']);
+  c.srv.keepShot('c', big(30));
+  assert.deepEqual([...c.srv.shotCache.keys()], ['b', 'c']);
+  c.srv.keepShot('d', big(70)); // alone over the limit, and still kept
+  assert.deepEqual([...c.srv.shotCache.keys()], ['d']);
+});
+
+test('GET /api/sessions/:id/prompts lists every prompt typed, or why there are none', () => withServer({}, async (c, req) => {
   const s = c.open('a');
   const url = `/api/sessions/${s.id}/prompts`;
   assert.equal((await req('GET', url)).status, 409);

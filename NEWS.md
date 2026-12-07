@@ -10,6 +10,11 @@ in `package.json`.
   image at the bubble's width with its caption. A tap opens it at full size.
   Any other file shows by name. Corral sends only a file that the window's
   conversation names, sandboxed as other images are.
+- **Images Claude reads show in phone Chat too.** Each image Claude opens
+  with Read (a screenshot it checks, say) shows where it read it, between its
+  messages, as Remote Control shows them. The image comes from the
+  transcript, loads when it scrolls near the view, and stays kept on the Mac
+  (up to 64 MB) after the first one is asked for.
 - **A question too tall for its window shows whole on the Mac page.** When
   Claude's question does not fit a window's view, a panel over the terminal
   shows its words, each answer with its description, and buttons to answer
