@@ -42,7 +42,11 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   the same line under a window's header.
 - **Token use for each window.** A Claude window's title bar shows how full
   its context is and an estimated cost, such as "18% · $2.21". Hover over it
-  for the input, output, and cache token counts. The cost uses Anthropic's
+  for the input, output, and cache token counts. The percentage is Claude
+  Code's own (how far toward auto-compact, as `/context` and the status line
+  show it) when Claude Code's status line has saved it to
+  `~/.claude/state/context/<session id>.json` in the last two minutes;
+  otherwise it is the share of the model's whole context window. The cost uses Anthropic's
   published API prices for the conversation's models, so it is an estimate:
   a Claude plan does not bill each token. The phone's cards show the same
   tag; tap it for the details. To hide the dollar amount, click the tag on

@@ -84,6 +84,33 @@ test('usageFor starts over when the file shrinks, and gives no cost for an unkno
   assert.deepEqual(r.context, { used: 5, size: null, pct: null });
 });
 
+test('usageFor takes Claude Code\'s auto-compact percentage from a fresh status line file, and ignores a stale or bad one', () => {
+  const before = process.env.CORRAL_CONTEXT_DIR;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-ctx-'));
+  process.env.CORRAL_CONTEXT_DIR = dir;
+  try {
+    const f = tmpFile([reply('a', 'claude-opus-5-5', u(2, 5, 164133, 1281))]); // 165,421 tokens: 17% of 1M
+    const side = path.join(dir, 't.json'); // named for the transcript's session id
+    assert.equal(usage.usageFor(f).context.pct, 17); // no file yet: the share of the whole window
+    fs.writeFileSync(side, JSON.stringify({ pct: 41.2 }));
+    assert.deepEqual(usage.usageFor(f).context, { used: 165421, size: 1e6, pct: 41, fullPct: 17, compact: true });
+    fs.writeFileSync(side, JSON.stringify({ pct: 0, tokens: 0 })); // a resumed session before its first request
+    assert.equal(usage.usageFor(f).context.pct, 17);
+    fs.writeFileSync(side, JSON.stringify({ pct: 'x' }));
+    assert.equal(usage.usageFor(f).context.pct, 17);
+    fs.writeFileSync(side, 'not json');
+    assert.equal(usage.usageFor(f).context.pct, 17);
+    fs.writeFileSync(side, JSON.stringify({ pct: 41 }));
+    const old = (Date.now() - 3 * 60 * 1000) / 1000;
+    fs.utimesSync(side, old, old);
+    assert.equal(usage.usageFor(f).context.pct, 17); // three minutes old: stale
+    assert.equal(usage.compactPct(f, old * 1000 + 1000), 41); // fresh when read a second after it was written
+  } finally {
+    if (before === undefined) delete process.env.CORRAL_CONTEXT_DIR; else process.env.CORRAL_CONTEXT_DIR = before;
+  }
+  assert.equal(usage.contextDir(), process.env.CORRAL_CONTEXT_DIR || path.join(os.homedir(), '.claude', 'state', 'context'));
+});
+
 test('usageFor is null for a transcript with no replies, a missing file, and caps context at 100%', () => {
   assert.equal(usage.usageFor(tmpFile([{ type: 'user', message: { content: 'hi' } }])), null);
   assert.equal(usage.usageFor('/no/such/file.jsonl'), null);

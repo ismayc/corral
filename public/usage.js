@@ -12,7 +12,11 @@ window.CorralUsage = (() => {
   function lines(u, { cost = true } = {}) {
     if (!u) return [];
     const out = [];
-    if (u.context) {
+    if (u.context?.compact) {
+      // Claude Code's own figure: how far toward auto-compact, as its status line and /context show it.
+      out.push(`Context: ${u.context.pct}% of the way to auto-compact (${u.context.used.toLocaleString()} tokens`
+        + `${u.context.size ? `, ${u.context.fullPct}% of the ${u.context.size.toLocaleString()}-token window` : ''})`);
+    } else if (u.context) {
       out.push(u.context.size
         ? `Context: ${u.context.used.toLocaleString()} of ${u.context.size.toLocaleString()} tokens (${u.context.pct}%)`
         : `Context: ${u.context.used.toLocaleString()} tokens`);

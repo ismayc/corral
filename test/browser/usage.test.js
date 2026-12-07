@@ -41,6 +41,13 @@ test('the usage text covers a model with no context size, a tiny cost, and no pr
       'No cost estimate: a model in this conversation is not in Corral\'s price table.',
     ]);
     assert.deepEqual(lines({ ...U, context: null, model: null }).slice(-1), ['About $2.21 at API prices. A Claude plan does not bill each token.']);
+    // Claude Code's own figure, toward auto-compact, with and without the whole window's size.
+    const compact = { used: 165421, size: 1000000, pct: 41, fullPct: 17, compact: true };
+    assert.equal(text({ ...U, context: compact }), '41% · $2.21');
+    assert.equal(lines({ ...U, context: compact })[0],
+      'Context: 41% of the way to auto-compact (165,421 tokens, 17% of the 1,000,000-token window)');
+    assert.equal(lines({ ...U, context: { ...compact, size: null, fullPct: null } })[0],
+      'Context: 41% of the way to auto-compact (165,421 tokens)');
     assert.deepEqual(lines(null), []);
     assert.equal(text(null), '');
   });
