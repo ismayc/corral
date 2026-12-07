@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.7.0 (December 6, 2026)
 
 - **Images Claude sends show in phone Chat.** When Claude sends a file with
   the SendUserFile tool (the files Remote Control shows), Chat draws each
