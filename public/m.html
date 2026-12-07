@@ -314,6 +314,12 @@
           -webkit-user-select:text; user-select:text; }
   #chat .working { align-self:flex-start; color:var(--working); font-size:13px; }
   /* Claude Code's status lines, as drawn under its input box */
+  /* Running subagents (m.js showAgents): one line under the status lines that opens their list */
+  #agentsbtn { flex:none; text-align:left; border:0; border-top:1px solid var(--rail); border-radius:0; background:var(--term);
+               color:var(--muted); font:12px/1.3 var(--mono); padding:6px 12px; }
+  .agentrow { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--rail); }
+  .agentrow span { flex:1; min-width:0; font:12px/1.35 var(--mono); overflow-wrap:anywhere; }
+  .agentrow button { flex:none; }
   #statusline { flex:none; margin:0; padding:6px 12px; background:var(--term); border-top:1px solid var(--rail); color:var(--muted);
                 font:11px/1.4 var(--mono); white-space:pre-wrap; word-break:break-word; max-height:30%; overflow:auto; }
   #chat .msg { white-space:pre-wrap; word-break:break-word; font-size:15px; line-height:1.45; padding:9px 12px; border-radius:14px; max-width:88%; }
@@ -411,7 +417,7 @@
   </header>
   <div id="lastprompt" hidden><span class="pt"></span><button class="iconbtn" aria-label="Hide my last prompt">&times;</button></div>
   <div id="termwrap"><div id="term" style="height:100%"></div><span id="conn" hidden>Reconnecting&hellip;</span>
-    <div id="convo" hidden><div id="chat"></div><pre id="statusline" hidden></pre></div></div>
+    <div id="convo" hidden><div id="chat"></div><pre id="statusline" hidden></pre><button id="agentsbtn" hidden></button></div></div>
   <div id="askbar" hidden></div>
   <div id="keys"></div>
   <div id="quick"></div>

@@ -5,6 +5,12 @@ in `package.json`.
 
 ## Unreleased
 
+- **Background agents in Chat.** When Claude runs subagents in the background,
+  Chat shows "2 agents in the background ›" under the status lines. It opens
+  their list, with Stop for each. The Mac stops one as a person would: it
+  selects the agent's row under Claude Code's status lines and presses x,
+  checking the screen before each key. Nothing is pressed while something
+  is typed in the input box or a prompt is open.
 - **Any file from the phone.** The camera button now also offers Choose
   Files, so a PDF, CSV, or text file goes to the Mac with its name and is
   added to the message as an `@` reference, as Remote Control sends it.

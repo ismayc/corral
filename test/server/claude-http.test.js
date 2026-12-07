@@ -205,7 +205,7 @@ test('GET /api/sessions/:id/conversation returns the conversation, or why there 
   assert.deepEqual([empty.status, empty.json.items], [200, []]);
   c.transcript(id, [{ type: 'user', timestamp: 't', message: { content: 'hi' } }]);
   const r = await req('GET', url);
-  assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [] }]);
+  assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [], agents: [] }]);
 }));
 
 // An assistant line with a SendUserFile call, as Claude Code writes it.

@@ -37,7 +37,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Compaction progress, then where it compacted ([Remote Control](https://code.claude.com/docs/en/remote-control.md)) | Partial | A note after the fact: "Earlier messages were summarized" |
 | `/clear` resets the conversation on the device | Done | Parked windows (/clear) |
 | Text output of `/context`, `/usage`, `/recap`, and others shown in the conversation | Done | Sent from Chat, a Command output sheet shows what the window draws (the transcript never has it) |
-| Subagents and workflows listed, and stopping one stops it on the machine | Gap | None (status lines omit the subagent list on purpose) |
+| Subagents and workflows listed, and stopping one stops it on the machine | Done | Chat shows "N agents in the background ›"; Stop selects the row on the Mac and presses x (checked live on 2.1.337); workflows not seen yet |
 | Run in background for a running skill (changelog 2.1.337) | Gap | None |
 
 ## Input and prompts

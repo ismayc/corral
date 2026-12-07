@@ -1129,6 +1129,9 @@ async function loadConvo() {
   const indent = Math.min(...lines.map((l) => l.match(/^ */)[0].length));
   $('#statusline').textContent = lines.map((l) => l.slice(indent)).join('\n');
   $('#statusline').hidden = !lines.length;
+  c.agents = r.agents || [];
+  $('#agentsbtn').textContent = `${c.agents.length} agent${c.agents.length === 1 ? '' : 's'} in the background ›`;
+  $('#agentsbtn').hidden = !c.agents.length;
   // A sent image already drawn is moved into the new conversation, not loaded again (its address says no-store).
   const drawn = new Map([...chat.querySelectorAll('.sent img')].map((img) => [img.getAttribute('src'), img]));
   const els = chatItems(r, c.id);
@@ -1140,6 +1143,26 @@ async function loadConvo() {
     for (const img of chat.querySelectorAll('.sent img')) img.onload = () => { chat.scrollTop = chat.scrollHeight; };
   }
   c.drawn = true;
+}
+
+// Subagents Claude Code lists under its status lines, each with Stop, which the Mac does by selecting the row
+// and pressing x, as a person would (server.js stopAgent). A stopped agent stays listed until cleared there.
+$('#agentsbtn').onclick = () => showAgents();
+function showAgents() {
+  const c = convo;
+  if (!c) return;
+  const row = (text) => {
+    const b = h('button', { onclick: async () => {
+      b.disabled = true; b.textContent = 'Stopping…';
+      try {
+        const r = await api(`/api/sessions/${encodeURIComponent(c.id)}/agents`, { method: 'POST', body: { text } });
+        b.textContent = r.stopped ? 'Stopped' : 'Not running';
+      } catch { b.disabled = false; b.textContent = 'Stop'; toast('Could not stop it. Clear the input box, or answer the open prompt, then try again.'); }
+    } }, 'Stop');
+    return h('div', { class: 'agentrow' }, h('span', {}, text), b);
+  };
+  sheet('Background agents', 'tall', h('div', {}, ...c.agents.map(row)),
+    h('p', { class: 'note' }, 'Stop ends the agent on the Mac. A stopped agent stays listed until you clear it in the terminal.'));
 }
 
 // The ⋯ menu: the project's uncommitted changes, its markdown files, and the window's scrollback as text.

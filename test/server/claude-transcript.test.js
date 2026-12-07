@@ -186,7 +186,7 @@ test('conversation lists what you typed, what Claude wrote, and its tool calls f
     assistant([text('Switched.')], { timestamp: 't6' }),
   ]);
   assert.deepEqual(c.srv.conversation(s), {
-    status: 200, cut: false, claude: 'idle', statusLines: [],
+    status: 200, cut: false, claude: 'idle', statusLines: [], agents: [],
     items: [
       { who: 'you', text: 'hello', at: 't1' },
       { who: 'claude', text: 'Hi!', at: 't2' },

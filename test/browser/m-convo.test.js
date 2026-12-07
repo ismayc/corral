@@ -661,6 +661,45 @@ test('tool calls show as one folded line that opens to a row per call, and stays
   assert.equal(p.$('#chat .tools').classList.contains('open'), false);
 });
 
+test('background agents show as one line under the status lines, and Stop asks the Mac to stop each', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let agents = ['general-purpose · corral · 5% · Task A', 'Explore · corral · Task B'];
+  const replies = [{ ok: true, stopped: true }, { __reply: true, status: 409, body: { error: 'x' } }, { ok: true, stopped: false }];
+  const p = await phone([A()], { routes: {
+    'GET /api/sessions/a/conversation': () => ({ items: [], agents }),
+    'POST /api/sessions/a/agents': () => replies.shift(),
+  } });
+  await p.openWin('a');
+  await settle();
+  assert.equal(p.$('#agentsbtn').hidden, false);
+  assert.equal(p.text('#agentsbtn'), '2 agents in the background ›');
+  p.$('#agentsbtn').click();
+  assert.equal(p.text('#gentitle'), 'Background agents');
+  const rows = () => p.$$('#genbody .agentrow');
+  assert.deepEqual(rows().map((r) => r.querySelector('span').textContent), agents);
+  const stop = async (i) => { const b = rows()[i].querySelector('button'); b.click(); assert.equal(b.textContent, 'Stopping…'); assert.equal(b.disabled, true); await settle(); return [b.textContent, b.disabled]; };
+  assert.deepEqual(await stop(0), ['Stopped', true]);
+  assert.deepEqual(p.api.called('POST', '/api/sessions/a/agents')[0].body, { text: agents[0] });
+  assert.deepEqual(await stop(1), ['Stop', false]);
+  assert.equal(p.toast(), 'Could not stop it. Clear the input box, or answer the open prompt, then try again.');
+  assert.deepEqual(await stop(1), ['Not running', true]);
+  // One agent, then none.
+  agents = ['Plan · x'];
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(p.text('#agentsbtn'), '1 agent in the background ›');
+  agents = undefined;
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(p.$('#agentsbtn').hidden, true);
+});
+
+test('the agents button does nothing outside Chat', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
+  p.$('#agentsbtn').click();
+  assert.equal(p.$('#gen').hidden, true);
+});
+
 test('a tapped tool call opens its input and result, says when it still runs or failed, and when it was cut', async () => {
   const replies = {
     b1: { name: 'Bash', input: 'npm test', result: 'ok', error: false, cut: false },

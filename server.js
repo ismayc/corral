@@ -751,8 +751,46 @@ function screenMode(lines) {
 // Claude Code's status lines: everything drawn under the rule below its input box (a status line command's
 // output, then the mode line). While a permission prompt is open the input box is gone, so there are none.
 // With background agents running, Claude Code 2.1.332 and later draws their list under the mode line
-// ("⏺ main", "◯ general-purpose · catch · opus · 18% · ..."); those rows are left out.
-const AGENT_ROW = /^\s*[⏺◯●○◉]\s/;
+// ("⏺ main", "◯ general-purpose · catch · opus · 18% · ..."); those rows are left out, the selected one
+// ("❯ ◯ ...") too.
+const AGENT_ROW = /^\s*(❯\s*)?[⏺◯●○◉]\s+(.*)$/;
+
+// The subagent list under the status lines, as { text, selected } rows, "main" (the conversation itself)
+// included. Seen on Claude Code 2.1.337, December 7, 2026: from an empty input box, ↓ moves into the footer
+// ("enter to view tasks" when background shells run), ↓ again selects a row ("❯ " before it), Enter opens
+// the agent's own view, x stops a running agent ("x to stop", then "x to clear" for a stopped one), and Esc
+// goes back to the input box.
+function screenAgents(lines) {
+  const rule = lines.findLastIndex((l) => /^\s*─{20,}\s*$/.test(l));
+  return rule < 0 ? [] : lines.slice(rule + 1).map((l) => l.match(AGENT_ROW)).filter(Boolean)
+    .map((m) => ({ text: m[2].trim(), selected: Boolean(m[1]) }));
+}
+
+// Stops one subagent the way a person would: ↓ until its row is selected on the screen (checked before each
+// key, at most AGENT_STEPS keys), x when the footer says "x to stop", then Esc back to the input box. Nothing
+// is pressed while a prompt is open or something is typed in the input box, where ↓ would move through the
+// draft instead.
+const AGENT_STEPS = 12;
+async function stopAgent(s, text, { pause = 400 } = {}) {
+  const c = s.tmux && windowClaude(s);
+  if (!c) return { status: 409, error: 'Claude Code is not running in this window' };
+  if (c.waitingFor) return { status: 409, error: 'answer the open prompt first' };
+  if (queueLib.inputDraft(screenLines(s.id, true)) !== '') return { status: 409, error: 'something is typed in its input box' };
+  if (!screenAgents(screenLines(s.id) || []).some((a) => a.text === text && a.text !== 'main')) return { status: 404, error: 'no such agent on the screen' };
+  const key = async (k) => { tmux('send-keys', '-t', SESSION_PREFIX + s.id, k); await new Promise((r) => setTimeout(r, pause)); };
+  let lines = [];
+  for (let i = 0; i < AGENT_STEPS; i++) {
+    await key('Down');
+    lines = screenLines(s.id) || [];
+    if (screenAgents(lines).find((a) => a.selected)?.text === text) break;
+    lines = [];
+  }
+  if (!lines.length) { await key('Escape'); return { status: 409, error: 'could not select that agent' }; }
+  const running = lines.some((l) => /\bx to stop\b/.test(l));
+  if (running) await key('x');
+  await key('Escape');
+  return { status: 200, ok: true, stopped: running };
+}
 // What a slash command drew on the screen, for the phone's Command output sheet: Claude Code keeps the output of
 // /context, /usage, and the like off the transcript (none of 800 transcripts had it, December 7, 2026). With the
 // input box drawn (a rule, then a "❯" line), the output is the lines above it, from the last "❯ /<cmd>" echo; with
@@ -1030,6 +1068,7 @@ function conversation(s) {
   return {
     status: 200, items: items.slice(-CHAT_ITEMS), cut: items.length > CHAT_ITEMS || (file ? fs.statSync(file).size > MAX : false),
     claude: c.status, statusLines: screen ? screenStatus(screen) : [],
+    agents: screen ? screenAgents(screen).filter((a) => a.text !== 'main').map((a) => a.text) : [],
   };
 }
 
@@ -2843,7 +2882,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -2920,6 +2959,11 @@ const server = http.createServer(async (req, res) => {
       if (r.error) return send(res, r.status, { error: r.error });
       res.writeHead(200, { 'Content-Type': r.type, ...IMAGE_HEADERS });
       return res.end(r.data);
+    }
+    if (act[2] === 'agents' && req.method === 'POST') {
+      const body = await readJson(req);
+      const { status, ...r } = await stopAgent(s, typeof body?.text === 'string' ? body.text : '');
+      return send(res, status, r);
     }
     if (act[2] === 'tool' && req.method === 'GET') {
       try { const { status, ...r } = toolDetail(s, url.searchParams.get('id')); return send(res, status, r); } catch { return send(res, 500, { error: 'could not read the transcript' }); }
@@ -3142,7 +3186,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
