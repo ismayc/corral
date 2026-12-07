@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Weekly Remote Control scan on the Mac mini, Mondays 07:15. Install with
+     ~/.claude/scripts/mini-install-agent.sh, which rewrites these MacBook home paths. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.chester.rc-scan</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/chesterismay/repos/corral/scripts/rc-scan/run.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>1</integer>
+    <key>Hour</key><integer>7</integer>
+    <key>Minute</key><integer>15</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/chesterismay/Library/Logs/rc-scan/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/chesterismay/Library/Logs/rc-scan/launchd.log</string>
+</dict>
+</plist>

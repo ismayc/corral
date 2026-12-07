@@ -1,0 +1,10 @@
+# Pages the weekly Remote Control scan watches: name, kind (md or html), URL.
+# Set December 6, 2026. The Claude apps release notes moved to claude.com/changelog
+# (support.claude.com article 12138966 and docs.anthropic.com redirect there); its
+# HTML holds the entries without JavaScript.
+remote-control  md    https://code.claude.com/docs/en/remote-control.md
+mobile          md    https://code.claude.com/docs/en/mobile.md
+web             md    https://code.claude.com/docs/en/claude-code-on-the-web.md
+share-sessions  md    https://code.claude.com/docs/en/share-sessions.md
+cc-changelog    md    https://code.claude.com/docs/en/changelog.md
+apps-changelog  html  https://claude.com/changelog

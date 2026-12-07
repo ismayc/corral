@@ -1,0 +1,100 @@
+# Remote Control parity
+
+What Claude Code's Remote Control (claude.ai/code and the Claude app) offers
+that Corral's phone page does or does not, for choosing what to build next.
+Started December 6, 2026. The weekly scan (`scripts/rc-scan/`) reads this file
+and reports changes against it, so keep each row's status current when a
+feature lands.
+
+Sources, read December 6, 2026:
+
+- Docs: [Remote Control](https://code.claude.com/docs/en/remote-control.md),
+  [Mobile](https://code.claude.com/docs/en/mobile.md),
+  [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web.md),
+  [Share sessions](https://code.claude.com/docs/en/share-sessions.md), and the
+  [Claude Code changelog](https://code.claude.com/docs/en/changelog.md)
+  (newest 2.1.337, December 4, 2026).
+- The catch session open in claude.ai/code in the automation Chrome
+  (observed, labeled "seen").
+- Corral's code at 5782deb (a `grep` of `public/m.js`, `public/app.js`, and
+  `server.js` for each feature).
+
+Status: **Gap** (Corral lacks it), **Partial** (Corral does part of it, said
+how), **Done**, or **N/A** (does not apply to Corral's design).
+
+## Conversation display
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Each Claude message its own paragraph, in order (seen) | Partial | Messages of a turn join in one bubble, blank line between |
+| Folded tool rows between messages: "Ran 5 commands ›", "Read re3.png ›", "Ran 3 commands, read and edited +15 ›" (seen) | Gap | Tool calls are not shown in Chat |
+| Expand a tool call to see its input and result ([Share sessions](https://code.claude.com/docs/en/share-sessions.md)) | Gap | Terminal view only |
+| Running step with a timer, "Taking a new scre… 5m 12s" (seen) | Partial | "Claude is working…" plus Claude Code's status lines from the screen |
+| Each image Claude reads, inline under its Read row (seen) | Done | 2a245af |
+| Images Claude sends with SendUserFile (seen in this session) | Done | 3908153 |
+| Pinch to zoom an image (seen) | Done | 5782deb, unverified on an iPhone |
+| "Image couldn't be processed" for a failed image (seen) | Done | "This image could not be shown." |
+| Compaction progress, then where it compacted ([Remote Control](https://code.claude.com/docs/en/remote-control.md)) | Partial | A note after the fact: "Earlier messages were summarized" |
+| `/clear` resets the conversation on the device | Done | Parked windows (/clear) |
+| Text output of `/context`, `/usage`, `/recap`, and others shown in the conversation | Gap | Chat drops command output; the terminal shows it |
+| Subagents and workflows listed, and stopping one stops it on the machine | Gap | None (status lines omit the subagent list on purpose) |
+| Run in background for a running skill (changelog 2.1.337) | Gap | None |
+
+## Input and prompts
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Type from terminal, browser, or phone interchangeably | Done | Message box, keys row, Mac page |
+| Queue a message while Claude works ("⌘⏎ to queue", seen) | Done | Queue |
+| Stop button (seen) | Done | Esc and ^C keys, card Stop |
+| Voice (mic button, seen) | Done | Dictation in the message box |
+| Attach a photo, with or without a caption | Done | Camera button |
+| Attach any other file, sent as an `@` reference | Gap | Photos only from the phone; any file by drop on the Mac page |
+| `@` autocompletes local file paths | Gap | Slash commands complete; files do not |
+| Fork the session from the menu or from an earlier message (needs 2.1.277) | Gap | None |
+| Rewind to a message (documented for cloud sessions) | N/A | Unconfirmed for Remote Control |
+| `/model`, `/effort`, `/rename`, `/fast`, `/color` with a value | Done | Typed in the message box |
+| Model and effort shown and chosen under the input ("Opus 5.5 Medium", seen) | Partial | The status line shows the model; no picker |
+
+## Permissions and questions
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Permission prompts and AskUserQuestion forwarded, open until answered | Done | Allow or deny from the list, questions in Chat |
+| Other dialogs close after 5 minutes (`dialogExpiry`) | N/A | Corral reads the screen; no expiry |
+| Mode choice: Manual, Accept edits, Plan, Auto | Done | Shift-Tab key and the card's mode switch |
+| Answer a teammate's permission prompt (changelog 2.1.336) | Gap | Unverified whether teammate prompts reach the screen Corral reads |
+| Trusted Devices, biometric step-up after 18 hours | N/A | Tailscale identity decides who gets in |
+
+## Sessions
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Session list with online status (green dot) | Done | Status dots from the Claude status |
+| Rename on the device renames the local title | Partial | Rename a Corral window; Claude's own title is not changed |
+| Archive, unarchive, and delete sessions | Partial | Close a window or space, Close until a date, Forget |
+| Share a session by link (Team or Public), stop sharing | Gap | Export as Markdown or HTML only |
+| Reconnect notices (taken over elsewhere, ended, archived) | N/A | One Mac serves the page |
+| Search sessions (seen in the sidebar) | Done | Search across conversations |
+| Scheduled tasks (seen in the sidebar) | Partial | Jobs panel lists launchd jobs; no scheduling from the phone |
+| Artifacts and Plugins (seen in the sidebar) | Gap | None |
+
+## Notifications
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Push when Claude finishes and when an action is needed | Done | Alerts (web push) and ntfy |
+| A prompt can ask for a push (PushNotification) | Gap | Unverified: no Corral code reads it |
+| No push while typing in the connected terminal | Partial | Corral mutes per window, not by typing |
+
+## Environment, context, and changes
+
+| Remote Control | Status | Corral now |
+|---|---|---|
+| Environment panel: Remote Control, repo, branch (seen) | Partial | Header shows the folder; Changes shows repo and branch |
+| Context meter with percent (seen, 80%) | Done | Context percent in the status line |
+| Changes card with line counts (+103 −2, seen) | Partial | Changes lists files and the diff; no count on the window |
+| Diff with line comments and "Compare against" (cloud sessions) | Gap | Read-only diff of uncommitted work |
+| Create PR from the Changes card (seen) and auto-fix a PR | Gap | None |
+| Usage limit banner with the reset time (seen) | Done | Limit warnings and the plan limits strip |
+| Share or export button in the header (seen) | Partial | Export from Past conversations |

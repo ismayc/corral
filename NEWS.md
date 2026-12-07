@@ -10,6 +10,12 @@ in `package.json`.
   them, one finger moves it once zoomed, and a double tap zooms in at that
   point or back out. This replaces 0.7.1's tap to switch between fit and the
   image's own size.
+- **What Remote Control has that Corral lacks.** `docs/remote-control-parity.md`
+  lists Remote Control's features with a status for each in Corral (Gap,
+  Partial, Done, or N/A), from its docs, its changelog, and a look at a session
+  in claude.ai/code. `scripts/rc-scan/` is a weekly job for the Mac mini that
+  diffs those pages and the Claude apps changelog, and emails what changed
+  against that list.
 
 ## 0.7.1 (December 6, 2026)
 
