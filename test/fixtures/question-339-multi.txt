@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Fruit ✔   Colors ✔   Submit
+
+  Which colors?
+  ❯ 1. [✔] Red
+           warm primary color
+    2. [ ] Green
+           cool color of leaves
+    3. [✔] Blue
+           cool primary color
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel

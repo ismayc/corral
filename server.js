@@ -1412,7 +1412,9 @@ function permissionPrompt(id, screen, claude) {
   // In a short window Claude Code scrolls the answers and marks the first or last one shown with an arrow
   // ("↓ 2. Yes, allow reading from"), and puts "↑ 13 more lines" under them (2.1.332, November 30, 2026).
   const opt = (l) => l.match(/^\s*(?:[❯↑↓]\s*)?(\d)\.\s+(.*)$/);
-  let end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in )/.test(l));
+  // Claude Code 2.1.339 starts the footer "Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel"
+  // ("Tab to amend · Esc to cancel" in 39 columns); on December 7, 2026 that hid every permission prompt.
+  let end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in |Tab to amend · )/.test(l));
   // A sandbox's network request ("waitingFor": "sandbox request") has no footer: its answers end the screen.
   if (end < 0 && claude?.waitingFor === 'sandbox request') end = lines.findLastIndex((l) => l.trim()) + 1;
   if (end < 0) return null;
@@ -1520,13 +1522,26 @@ const SGR = /\x1b\[[0-9;]*m/g;
 const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g; // OSC 8 links, which capture-pane -e keeps too
 const leadSgr = (l) => l.match(/^\s*((?:\x1b\[[0-9;]*m)*)/)[1];
 const labelSgr = (l) => l.match(/\d+\.(?:\x1b\[[0-9;]*m)*\s+((?:\x1b\[[0-9;]*m)*)/)?.[1] ?? '';
+// The footer of a question, joined onto one line. Up to Claude Code 2.1.337 it began "Enter to select · ↑/↓ to
+// navigate". Claude Code 2.1.339 (December 7, 2026) puts the arrows first and changes it by step:
+//   ↑/↓ to navigate · Enter to select · Esc to cancel                          (one question)
+//   ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel          (several, and the review step)
+//   ↑/↓ to navigate · ←/→ to switch · Space to toggle · Esc to cancel          (a multi-select question)
+//   ↑/↓ to navigate · Enter to submit · ctrl+g to edit in VS Code · Esc to cancel (the box of "Type something else")
+//   Enter to select · Esc to cancel                                            (a 39-column window)
+// On December 7, 2026 the new order hid a mail-triager question from the phone's Chat and the Mac page's panel.
+const QUESTION_FOOTER = /^(?:(?:↑\/↓|←\/→) to \w+ · )*(?:Enter to (?:select|submit)|Space to toggle)\b.*\bEsc to cancel$/;
+// The row over the question: "Ask · Mail logs" for one question, "Ask  Fruit ✔   Colors   Submit" for
+// several (Claude Code 2.1.339), or "←  ☐ Fruit  ✔ Colors  ✔ Submit  →" before it.
+const ASK_ROW = /^\s*(?:Ask(?: · |\s{2,}|$)|(?:←\s+)?[☐☒✔]\s)/;
 function questionPrompt(id, screen, styled) {
   const sty = styled?.some((l) => l.includes('\x1b[')) ? styled : null;
   const lines = sty ? sty.map((l) => l.replace(SGR, '').replace(OSC, '').trimEnd()) : screen || screenLines(id);
   if (!lines) return null;
-  // An answer starts at most 2 columns in (or after ❯, or the arrow of a scrolled list); a description is
-  // indented 5, so one of its lines that starts "1. " is no answer.
-  const opt = (l) => l.match(/^ {0,2}(?:[❯↑↓]\s*)?(\d+)\.\s+(.*)$/);
+  // An answer starts at most 4 columns in (or after ❯, or the arrow of a scrolled list); a description is
+  // indented 5 (7 from Claude Code 2.1.339, which moved every answer 2 columns right), so one of its lines
+  // that starts "1. " is no answer.
+  const opt = (l) => l.match(/^ {0,4}(?:[❯↑↓]\s*)?(\d+)\.\s+(.*)$/);
   // In a narrow window (a phone is about 39 columns) the footer wraps onto two or three lines, at any
   // word ("Esc" can end one line and "to cancel" start the next), so the last lines are joined and read
   // as one, up to "Enter to select".
@@ -1537,9 +1552,9 @@ function questionPrompt(id, screen, styled) {
   while (last > 0 && /^\s*─{3,}[^─]*─*\s*$/.test(lines[last]) && /─{20,}/.test(lines[last])) last = lines.findLastIndex((l, i) => i < last && l.trim());
   for (let j = last; j >= 0 && last - j < 4 && lines[j].trim(); j--) {
     const joined = lines.slice(j, last + 1).map((l) => l.trim()).join(' ');
-    if (/^Enter to select\b.*\bEsc to cancel$/.test(joined)) { end = j; break; }
+    if (QUESTION_FOOTER.test(joined)) { end = j; break; }
   }
-  const review = end < 0;
+  let review = end < 0;
   if (review) {
     // Claude Code 2.1.332 no longer draws "Ready to submit your answers?", so "Review your answers" over
     // it counts too (on November 26, 2026 the phone's Chat showed no review step without it).
@@ -1566,7 +1581,8 @@ function questionPrompt(id, screen, styled) {
     if (/^─{20,}$/.test(t)) ruled = true;
     if (m && Number(m[1]) === options.length + 1) options.push({ n: m[1], label: m[2].trim(), detail: '', sgr: sty && labelSgr(sty[j]) });
     // "↑ 5 more lines" marks a dialog taller than its window: its top is cut, and it is no description.
-    else if (t && !ruled && t !== 'Submit' && !/^[↑↓] \d+ more lines?$/.test(t)) {
+    // A multi-select question ends on "Submit", or on "Next" from Claude Code 2.1.339.
+    else if (t && !ruled && t !== 'Submit' && t !== 'Next' && !/^[↑↓] \d+ more lines?$/.test(t)) {
       const o = options[options.length - 1];
       if (sty && !o.detail && leadSgr(sty[j]) === o.sgr) o.label = rejoin(o.label, t);
       else o.detail = o.detail ? rejoin(o.detail, t) : t;
@@ -1574,13 +1590,21 @@ function questionPrompt(id, screen, styled) {
   }
   // The question runs up to the row of tabs, or to the rule over the dialog when there are none.
   let top = first;
-  while (top > 0 && !/^─{20,}$/.test(lines[top - 1].trim()) && !/^\s*(?:←\s+)?[☐☒✔]\s/.test(lines[top - 1])) top--;
-  // A line the terminal wrapped joins the one above it; a blank line or a "●" or "→" line starts a new one.
+  while (top > 0 && !/^─{20,}$/.test(lines[top - 1].trim()) && !ASK_ROW.test(lines[top - 1])) top--;
+  // Claude Code 2.1.339 draws the review step with a footer, like a question, under the tab row: one line per
+  // question ("Fruit:   Banana") over "1. Submit answers" and "2. Cancel".
+  const apart = !review && top > 0 && ASK_ROW.test(lines[top - 1]) && options.length === 2
+    && options[0].label === 'Submit answers' && options[1].label === 'Cancel';
+  if (apart) review = true;
+  // A line the terminal wrapped joins the one above it; a blank line or a "●" or "→" line starts a new one,
+  // as does each line of a review step from 2.1.339. Claude Code 2.1.339 draws a wrapped question with a
+  // border ("  │ ") two columns in.
   const text = [];
   let gap = false;
   for (const l of lines.slice(top, first)) {
-    const t = l.replace(/^\s?│ ?/, '').trim();
+    const t = l.replace(/^\s*│ ?/, '').trim();
     if (!t) gap = text.length > 0;
+    else if (apart) { if (gap) text.push(''); text.push(t.replace(/\s{2,}/g, ' ')); gap = false; }
     else if (text.length && !gap && !/^[●→]/.test(t)) text[text.length - 1] = rejoin(text[text.length - 1], t);
     else { if (gap) text.push(''); text.push(t); gap = false; }
   }
@@ -1588,7 +1612,8 @@ function questionPrompt(id, screen, styled) {
     const box = o.label.match(/^\[(.)\]\s*(.*)$/);
     const label = (box ? box[2] : o.label).slice(0, 160);
     return { n: o.n, label, detail: o.detail.slice(0, 400), ...(box ? { checked: box[1] !== ' ' } : {}),
-      ...(/^Type something\.?$/.test(label) ? { free: true } : {}) };
+      // "Type something else" from Claude Code 2.1.339.
+      ...(/^Type something(?: else)?\.?$/.test(label) ? { free: true } : {}) };
   });
   return { text: text.join('\n'), review, multi: answers.some((o) => 'checked' in o), options: answers };
 }

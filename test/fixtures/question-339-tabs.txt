@@ -1,0 +1,13 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Fruit   Colors   Submit
+
+  Which fruit do you like?
+  ❯ 1. Apple
+       crisp and red
+    2. Banana
+       soft and yellow
+    3. Cherry
+       small and dark
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · Enter to select · Esc to cancel

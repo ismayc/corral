@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Pick
+
+  Which plan should I follow?
+    1. Plan A
+       the fast one
+    2. Plan B
+       the careful one
+  ❯ 3. Type something else
+
+  ↑/↓ to navigate · Enter to submit · ctrl+g to edit in VS Code · Esc to cancel

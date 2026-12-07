@@ -461,3 +461,44 @@ test('a description line that starts with a number is no answer, and a scrolled 
   assert.deepEqual(q.options.map((o) => [o.n, o.label]), [['1', 'Check'], ['2', 'Ship'], ['3', 'Wait']]);
   assert.equal(q.options[0].detail, '1. Run tests first, then lint.');
 });
+
+// Captured from Claude Code 2.1.339 on December 7, 2026, in a scratch folder: the footer starts with the
+// arrows, the answers sit 2 columns further in, the row over the question reads "Ask · <header>" or
+// "Ask  Fruit   Colors   Submit", and the free answer reads "Type something else". Before the fix every one of
+// these read as no question, so a mail-triager question showed in neither the phone's Chat nor the Mac panel.
+test('questionPrompt reads the questions of Claude Code 2.1.339', () => {
+  const { srv } = setup();
+  const single = srv.questionPrompt('x', lines('339-single'));
+  assert.equal(single.text, 'Which plan should I follow?');
+  assert.deepEqual(single.options.map((o) => [o.n, o.label, o.detail, Boolean(o.free)]),
+    [['1', 'Plan A', 'the fast one', false], ['2', 'Plan B', 'the careful one', false], ['3', 'Type something else', '', true]]);
+  assert.equal(single.review, false);
+  const tabs = srv.questionPrompt('x', lines('339-tabs'));
+  assert.equal(tabs.text, 'Which fruit do you like?');
+  assert.deepEqual(tabs.options.map((o) => o.label), ['Apple', 'Banana', 'Cherry', 'Type something else']);
+  // A multi-select question has "Space to toggle" in place of "Enter to select", and "Next" under its answers.
+  const multi = srv.questionPrompt('x', lines('339-multi'));
+  assert.equal(multi.text, 'Which colors?');
+  assert.equal(multi.multi, true);
+  assert.deepEqual(multi.options.map((o) => [o.label, o.checked, o.detail]), [['Red', true, 'warm primary color'],
+    ['Green', false, 'cool color of leaves'], ['Blue', true, 'cool primary color'], ['Type something else', false, '']]);
+  // The box of "Type something else", open: its footer says "Enter to submit".
+  assert.deepEqual(srv.questionPrompt('x', lines('339-free')).options.map((o) => o.n), ['1', '2', '3']);
+  // In 39 columns the footer is short, and the wrapped question has a border two columns in.
+  const narrow = srv.questionPrompt('x', lines('339-narrow'));
+  assert.equal(narrow.text, 'Which fruit do you like best of all the fruit in the store today?');
+  assert.deepEqual(narrow.options.map((o) => o.label), ['Apple', 'Banana', 'Type something else']);
+});
+
+test('questionPrompt reads the review step of Claude Code 2.1.339, which has a footer, one line per answer', () => {
+  const { srv } = setup();
+  for (const q of [srv.questionPrompt('x', lines('339-review')), srv.questionPrompt('x', null, lines('339-review-styled'))]) {
+    assert.equal(q.review, true);
+    assert.equal(q.text, 'Fruit: Banana\nColors: Red, Blue');
+    assert.deepEqual(q.options.map((o) => o.label), ['Submit answers', 'Cancel']);
+  }
+  // Answers that happen to read "Submit answers" and "Cancel", with no tab row over them, are a question.
+  const plain = srv.questionPrompt('x', ['Send it?', '❯ 1. Submit answers', '  2. Cancel', '↑/↓ to navigate · Enter to select · Esc to cancel']);
+  assert.equal(plain.review, false);
+  assert.equal(plain.text, 'Send it?');
+});

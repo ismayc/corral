@@ -1,0 +1,12 @@
+───────────────────────────────────────
+  Ask  Fruit   Size   Submit
+
+  │ Which fruit do you like best of
+  │ all the fruit in the store today?
+  ❯ 1. Apple
+       crisp and red and sweet
+    2. Banana
+       soft and yellow
+    3. Type something else
+
+  Enter to select · Esc to cancel

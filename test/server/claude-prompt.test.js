@@ -331,3 +331,15 @@ test('a permission prompt with cut answers holds the window taller until it clos
   c.srv.overview();
   assert.equal('window-size' in w.options, false);
 });
+
+// Captured from Claude Code 2.1.339 on December 7, 2026: the footer starts "Tab to amend", which hid every
+// permission prompt from the phone until the fix.
+test('permissionPrompt reads the footer of Claude Code 2.1.339, wide and in 39 columns', () => {
+  const { srv } = setup();
+  for (const name of ['339-perm', '339-perm-39']) {
+    const p = srv.permissionPrompt('x', promptFixture(name));
+    assert.deepEqual(p.options.map((o) => o.n), ['1', '2', '3', '4']);
+    assert.equal(p.options[3].label, 'No');
+    assert.match(p.text, /^Bash command\n[\s\S]*\nDo you want to proceed\?$/);
+  }
+});
