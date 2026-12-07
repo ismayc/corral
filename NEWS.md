@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.7.1 (December 6, 2026)
 
 - **A tapped Chat image opens over the page.** In 0.7.0 a tap opened the
   image as its own page, and a Home Screen page has no Back button, so there
