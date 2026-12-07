@@ -5,6 +5,10 @@ in `package.json`.
 
 ## Unreleased
 
+- **Any file from the phone.** The camera button now also offers Choose
+  Files, so a PDF, CSV, or text file goes to the Mac with its name and is
+  added to the message as an `@` reference, as Remote Control sends it.
+  Photos still go as before. Uploads older than 14 days are deleted.
 - **Claude's own notifications reach the phone.** When Claude uses its
   PushNotification tool (for example, after you ask it to tell you when a
   long task ends), Corral sends the message through Alerts, and through ntfy

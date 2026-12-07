@@ -410,7 +410,7 @@ test('POST /api/sessions/:id/upload saves a photo and returns its path', () => w
 test('POST /api/sessions/:id/upload refuses bad JSON, unsupported or empty photos', () => withServer({}, async (c, req) => {
   const s = c.open('a');
   const url = `/api/sessions/${s.id}/upload`;
-  assert.deepEqual((await req('POST', url, { raw: 'not json' })).json, { error: 'bad json, or the photo is too large' });
+  assert.deepEqual((await req('POST', url, { raw: 'not json' })).json, { error: 'bad json, or the file is too large' });
   assert.equal((await req('POST', url, { body: { type: 'text/plain', data: png } })).status, 400);
   assert.equal((await req('POST', url, { body: { type: 'image/png', data: '' } })).status, 413);
 }));

@@ -140,6 +140,36 @@ test('a photo that finishes after another window opened is not pasted there', as
   assert.equal(p.toast(), 'Sending the photo to the Mac…');
 });
 
+test('any other file keeps its name, is sent as it is, and is pasted as an @ reference', async () => {
+  let n = 0;
+  const p = await phone([win('a')], {
+    routes: { 'POST /api/sessions/a/upload': () => ({ path: `/tmp/file-${++n}` }) },
+    createImageBitmap: async () => ({ width: 800, height: 600, close() {} }),
+  });
+  const { term } = await p.openWin('a');
+  pick(p, [photo(p, 'Q3 report.pdf', 'application/pdf'), photo(p, 'shot.png', 'image/png')]);
+  assert.equal(p.toast(), 'Sending 2 files to the Mac…');
+  await until(() => term.pasted.length === 2);
+  await settle();
+  assert.deepEqual(term.pasted, ['@/tmp/file-1 ', '/tmp/file-2 ']);
+  assert.deepEqual(p.api.called('POST', '/api/sessions/a/upload')[0].body, { name: 'Q3 report.pdf', type: 'application/pdf', data: Buffer.from('raw').toString('base64') });
+  assert.equal(p.toast(), '2 files added to Claude\'s message. Type what you want and Send.');
+  // One file; a refusal without a reason, or a lost connection, names a file.
+  pick(p, [photo(p, 'data.csv', 'text/csv')]);
+  assert.equal(p.toast(), 'Sending the file to the Mac…');
+  await until(() => term.pasted.length === 3);
+  await settle();
+  assert.equal(p.toast(), 'File added to Claude\'s message. Type what you want and Send.');
+  p.api.routes['POST /api/sessions/a/upload'] = { __reply: true, status: 502, body: 'x', type: 'text/plain' };
+  pick(p, [photo(p, 'data.csv', '')]);
+  await until(() => p.toast() === 'Could not send the file.');
+  p.api.routes['POST /api/sessions/a/upload'] = new Error('offline');
+  p.$('#toast').hidden = true;
+  pick(p, [photo(p, 'data.csv', 'text/csv')]);
+  await until(() => p.toast() === 'Could not send the file.');
+  assert.equal(p.toast(), 'Could not send the file.');
+});
+
 test('picking nothing, or picking with no terminal open, sends nothing', async () => {
   const p = await phone([win('a')]);
   pick(p, [photo(p)]);

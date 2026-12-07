@@ -196,6 +196,20 @@ test('saveUpload refuses anything but a supported image type with text data', ()
   assert.equal(fs.existsSync(c.srv.constants.UPLOAD_DIR), false);
 });
 
+test('saveUpload keeps any other file by its name, made safe for an @ reference', () => {
+  const c = setup();
+  const save = (name) => c.srv.saveUpload({ name, type: 'application/pdf', data: png.toString('base64') });
+  const r = save('Q3 report (final).pdf');
+  assert.equal(r.status, 201);
+  assert.equal(path.dirname(r.path), c.srv.constants.UPLOAD_DIR);
+  assert.match(path.basename(r.path), /^file-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[a-z0-9]{1,4}-Q3_report_final_.pdf$/);
+  assert.deepEqual(fs.readFileSync(r.path), png);
+  assert.match(save('../../etc/.passwd').path, /-passwd$/);
+  assert.match(save('...').path, /-file$/);
+  assert.match(save(`${'a'.repeat(100)}.csv`).path, new RegExp(`-${'a'.repeat(76)}\\.csv$`));
+  assert.deepEqual(c.srv.saveUpload({ name: 'x.txt', data: '' }), { status: 413, error: 'the file is empty or too large' });
+});
+
 test('saveUpload refuses an empty photo or one over 20 MB', () => {
   const c = setup();
   const big = { status: 413, error: 'the photo is empty or too large' };
@@ -218,11 +232,12 @@ test('pruneUploads deletes photos older than 14 days and keeps the rest', () => 
   };
   make('photo-old.jpg', 15);
   make('photo-new.jpg', 13);
+  make('file-old-a.pdf', 20);
   make('notes.txt', 40);
   const log = mock.method(console, 'log', () => {});
   c.srv.pruneUploads();
   assert.deepEqual(fs.readdirSync(dir).sort(), ['notes.txt', 'photo-new.jpg']);
-  assert.deepEqual(log.mock.calls.map((x) => x.arguments[0]), ['deleted 1 photo(s) older than 14 days']);
+  assert.deepEqual(log.mock.calls.map((x) => x.arguments[0]), ['deleted 2 upload(s) older than 14 days']);
 });
 
 test('pruneUploads is quiet when nothing is old, when the folder is missing, or when a file cannot be read', () => {

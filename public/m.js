@@ -1463,7 +1463,9 @@ $('#histback').onclick = () => history.back();
 $('#histcopy').onclick = () => navigator.clipboard.writeText($('#histtext').textContent)
   .then(() => toast('Copied the scrollback.')).catch(() => toast('Could not copy. Select the text instead.'));
 
-// ---- Photos: upload to the Mac, then paste the file's path, which Claude Code attaches as [Image #n] ----
+// ---- Photos and files: upload to the Mac, then paste the file's path, which Claude Code attaches as [Image #n]
+// for a photo. Any other file (picked with Choose Files) keeps its name and is pasted as an @ reference. ----
+const PHOTO_TYPES = /^image\/(jpeg|png|heic|webp|gif)$/;
 // A photo is scaled to at most 2048 pixels on its long side and sent as JPEG, so a 12-megapixel shot
 // uploads quickly over a phone connection. A file the browser cannot draw is sent as it is.
 async function shrink(file) {
@@ -1490,23 +1492,25 @@ $('#photofile').onchange = async () => {
   $('#photofile').value = '';
   if (!current || !files.length) return;
   const c = current;
-  toast(`Sending ${files.length === 1 ? 'the photo' : `${files.length} photos`} to the Mac…`);
+  const what = files.every((f) => PHOTO_TYPES.test(f.type)) ? 'photo' : 'file';
+  toast(`Sending ${files.length === 1 ? `the ${what}` : `${files.length} ${what}s`} to the Mac…`);
   let sent = 0;
   for (const f of files) {
+    const photo = PHOTO_TYPES.test(f.type);
     try {
-      const blob = await shrink(f);
+      const blob = photo ? await shrink(f) : f;
       const r = await fetch(`/api/sessions/${encodeURIComponent(c.info.id)}/upload`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: blob.type || f.type, data: await base64(blob) }),
+        body: JSON.stringify(photo ? { type: blob.type || f.type, data: await base64(blob) } : { name: f.name, type: f.type, data: await base64(f) }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { toast(j.error || 'Could not send the photo.'); continue; }
+      if (!r.ok) { toast(j.error || `Could not send the ${photo ? 'photo' : 'file'}.`); continue; }
       if (current !== c) return;
-      c.term.paste(`${j.path} `);
+      c.term.paste(`${photo ? '' : '@'}${j.path} `);
       sent++;
-    } catch { toast('Could not send the photo.'); }
+    } catch { toast(`Could not send the ${photo ? 'photo' : 'file'}.`); }
   }
-  if (sent) toast(`${sent === 1 ? 'Photo' : `${sent} photos`} added to Claude's message. Type what you want and Send.`);
+  if (sent) toast(`${sent === 1 ? `${what[0].toUpperCase()}${what.slice(1)}` : `${sent} ${what}s`} added to Claude's message. Type what you want and Send.`);
 };
 
 // ---- Changes: what is not yet committed in the window's project ----

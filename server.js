@@ -1804,18 +1804,23 @@ async function windowChanges(s) {
   return { status: 200, repo: path.basename(top), root: top, branch: (branch || '').trim(), files, diff: text, truncated };
 }
 
-// Photos from the phone go to Corral's own data folder, not the project, so they never show up in git.
-// The phone pastes the saved file's path into its message, which is how Claude Code is given an image.
+// Photos and other files from the phone go to Corral's own data folder, not the project, so they never show
+// up in git. The phone pastes the saved file's path into its message, which is how Claude Code is given an
+// image; any other file (a PDF, a CSV, a text file) is sent with its name and pasted as an @ reference, as
+// Remote Control sends it. Its name is kept, with anything but letters, digits, dots, and dashes made "_",
+// so the @ reference holds no space.
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const UPLOAD_MAX = 20 * 1024 * 1024;
 const IMAGE_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/heic': '.heic', 'image/webp': '.webp', 'image/gif': '.gif' };
 function saveUpload(body) {
+  const named = typeof body?.name === 'string';
   const ext = IMAGE_TYPES[body?.type];
-  if (!ext || typeof body.data !== 'string') return { status: 400, error: 'send a photo (JPEG, PNG, HEIC, WebP, or GIF)' };
+  if ((!named && !ext) || typeof body.data !== 'string') return { status: 400, error: 'send a photo (JPEG, PNG, HEIC, WebP, or GIF)' };
   const buf = Buffer.from(body.data, 'base64');
-  if (!buf.length || buf.length > UPLOAD_MAX) return { status: 413, error: 'the photo is empty or too large' };
+  if (!buf.length || buf.length > UPLOAD_MAX) return { status: 413, error: `the ${named ? 'file' : 'photo'} is empty or too large` };
   const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
-  const file = path.join(UPLOAD_DIR, `photo-${stamp}-${Math.random().toString(36).slice(2, 6)}${ext}`);
+  const name = named ? path.basename(body.name).replace(/[^\w.-]+/g, '_').replace(/^[._]+/, '').slice(-80) || 'file' : '';
+  const file = path.join(UPLOAD_DIR, named ? `file-${stamp}-${Math.random().toString(36).slice(2, 6)}-${name}` : `photo-${stamp}-${Math.random().toString(36).slice(2, 6)}${ext}`);
   fs.mkdirSync(UPLOAD_DIR, { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, buf, { mode: 0o600 });
   return { status: 201, path: file };
@@ -2071,9 +2076,9 @@ function pruneUploads() {
   let n = 0;
   for (const f of files) {
     const p = path.join(UPLOAD_DIR, f);
-    try { if (/^photo-/.test(f) && fs.statSync(p).mtimeMs < cutoff) { fs.unlinkSync(p); n++; } } catch {}
+    try { if (/^(photo|file)-/.test(f) && fs.statSync(p).mtimeMs < cutoff) { fs.unlinkSync(p); n++; } } catch {}
   }
-  if (n) console.log(`deleted ${n} photo(s) older than ${UPLOAD_DAYS} days`);
+  if (n) console.log(`deleted ${n} upload(s) older than ${UPLOAD_DAYS} days`);
 }
 
 const PUSH_HOSTS = ['push.apple.com', 'fcm.googleapis.com', 'push.services.mozilla.com', 'notify.windows.com'];
@@ -2944,7 +2949,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (act[2] === 'upload' && req.method === 'POST') {
       const body = await readJson(req, Math.ceil(UPLOAD_MAX * 1.4));
-      if (!body) return send(res, 400, { error: 'bad json, or the photo is too large' });
+      if (!body) return send(res, 400, { error: 'bad json, or the file is too large' });
       try { const { status, ...r } = saveUpload(body); return send(res, status, r); } catch (e) { return send(res, 500, { error: `could not save: ${e.message}` }); }
     }
   }
