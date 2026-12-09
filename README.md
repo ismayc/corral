@@ -423,11 +423,13 @@ network between your own devices.
 - **Allow or deny from the list.** A session stopped at a permission prompt
   goes to the top with a red **Needs permission** label. Its card shows what
   Claude wants to run and a button for each answer Claude Code offers (Yes,
-  Yes and don't ask again, and so on) plus **Deny**. The same buttons appear
-  under the terminal when you open that window, and on the Mac's desktop
-  page. Corral reads the prompt off the screen, and an answer names the prompt
-  it was given for: if another prompt has opened since, Corral refuses it
-  rather than answer the wrong one.
+  Yes and don't ask again, and so on) plus **Deny**. A plan from plan mode can
+  be read whole and approved into auto mode or manual approval of edits. The
+  same buttons appear under the terminal when you open that window, and on
+  the Mac's desktop page. Corral's hook in each window hands the prompt to
+  Corral as data, as Claude Code sends it, and an answer names the prompt it
+  was given for: if another prompt has opened since, Corral refuses it rather
+  than answer the wrong one.
 - **Get notified.** Tap **Alerts** to have the Mac send a push notification
   when a permission prompt opens or Claude finishes its turn, even when Corral
   is closed. By default nothing is sent while you are using the Mac. Tapping
@@ -676,11 +678,13 @@ about who can reach it:
 - Opening a file hands it to macOS `open`, either to show it in Finder or with
   an app that macOS lists for that file, checked again on every open. The
   page cannot name any other program.
-- Answering a permission prompt sends one key to that window (the answer's
-  number, or Esc to deny), and only after Corral has read Claude Code's
-  session file and the screen again and found the same prompt still open
-  with that answer. The page must name the prompt (by conversation and the
-  time it opened), so an answer never lands on a newer prompt.
+- Answering a permission prompt goes to Claude Code through Corral's hook in
+  that window, and Deny sends Esc. A prompt the hook does not hold (a
+  window whose Claude started before the hook, or a sandbox's network
+  request) gets one key instead (the answer's number, or Esc), and only
+  after Corral has read Claude Code's session file and the screen again and
+  found the same prompt still open with that answer. The page must name the
+  prompt, so an answer never lands on a newer prompt.
 - A card can send only Esc (Stop, while Claude works) or Shift-Tab (next
   mode), from a fixed list; the page never names a key.
 - A photo from the phone is saved under `~/.local/share/corral/uploads`, not
@@ -790,9 +794,9 @@ outside it.
 - A window open on the Mac and a phone at once takes the size of whichever
   one typed last (tmux's `window-size latest`), so the other shows it smaller
   or larger until you type there.
-- Allow and Deny read Claude Code's permission prompt off the screen (tested
-  with Claude Code 2.1.292). If a later release changes how the prompt looks,
-  the buttons stop appearing and the prompt has to be answered in the
+- A sandbox's network request runs no hook, so Corral reads it off the
+  screen (tested with Claude Code 2.1.340). If a later release changes how
+  it looks, the buttons stop appearing and it has to be answered in the
   terminal.
 - "Only when I am away from the Mac" goes by the last key press or mouse
   move on the Mac, so a Mac playing a video with no input counts as away.

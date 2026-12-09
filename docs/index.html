@@ -624,8 +624,9 @@
           screen. Older scrollback stays in tmux (<code>tmux -L corral attach</code>).</p></div>
         <div class="card"><h3>Undocumented re-sort</h3><p>Reopen re-sorts herdr's spaces alphabetically through an
           undocumented herdr method, <code>workspace.move_block</code>.</p></div>
-        <div class="card"><h3>Prompts read off the screen</h3><p>Allow and Deny read Claude Code's permission prompt from
-          the terminal (tested with Claude Code 2.1.292). If a release changes its look, answer in the terminal.</p></div>
+        <div class="card"><h3>Sandbox requests read off the screen</h3><p>Questions, permission prompts, and plans reach
+          Corral through its hook, but a sandbox's network request runs no hook, so Corral reads it from the terminal
+          (tested with Claude Code 2.1.340). If a release changes its look, answer in the terminal.</p></div>
         <div class="card"><h3>Awake, not lid-proof</h3><p>Keeping the Mac awake blocks idle sleep only. A closed lid still
           sleeps, and then the phone cannot reach it.</p></div>
       </div>

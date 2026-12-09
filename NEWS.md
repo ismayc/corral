@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.10.0 (December 8, 2026)
 
 - **Permission prompts and plans answered through Corral's hook too.** The
   hook that holds Claude's questions now holds every permission prompt and
