@@ -3,6 +3,26 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Permission prompts and plans answered through Corral's hook too.** The
+  hook that holds Claude's questions now holds every permission prompt and
+  every plan from plan mode. The phone and the Mac page get the tool and
+  what it would run (or the whole plan) as data, not off the screen, and
+  Yes goes to Claude Code through the hook. A prompt offers Yes and, where
+  Claude Code suggests them, "don't ask again", folder access, or a mode
+  change. A plan offers auto mode or manual approval of edits. Deny and
+  "Tell Claude what to change" still press Esc, which stops the turn:
+  Claude ignored a reason sent back through the hook. A network request
+  from the sandbox runs no hook, so Corral still reads it off the screen.
+- **Skip and Back on a dialog of several questions,** as on the Claude
+  app's question card. A skipped question goes to Claude with no answer,
+  and the review step shows it as "(skipped)". Back returns to the
+  question before (or from the review step to the last question) and shows
+  the answer it had.
+- Both need Claude to start or resume in a window after the server
+  restarts, as for 0.9.0.
+
 ## 0.9.0 (December 8, 2026)
 
 - **Questions answered through Corral's hook, as the Claude app does.**

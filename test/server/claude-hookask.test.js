@@ -130,3 +130,33 @@ test('the hook script waits for the pages\' answer and prints it for Claude Code
   assert.deepEqual(JSON.parse(out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput: { questions: [Q], answers: { 'Which fruit?': 'Apple' } } } } });
   assert.ok(fs.existsSync(script));
 });
+
+test('a held permission prompt reaches the pages as data, Yes goes to the hook, and Deny is Esc', async (t) => {
+  const c = setup();
+  const s = c.open('permit');
+  const sessionId = c.claude(s, { status: 'waiting', waitingFor: 'permission prompt', statusUpdatedAt: 88 });
+  c.screen(s, 'a screen Corral cannot read');
+  const target = `wt-${s.id}`;
+  assert.equal(c.srv.overview().find((r) => r.id === s.id).prompt, null); // the screen alone: nothing
+  const bash = { tool_name: 'Bash', session_id: sessionId, tool_input: { command: 'ls' }, permission_suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] };
+  const id = c.srv.hookAsks.register(bash);
+  const p = c.srv.overview().find((r) => r.id === s.id).prompt;
+  assert.equal(p.hook, true);
+  assert.equal(p.text, 'Bash command\n\nls');
+  assert.deepEqual(p.options.map((o) => o.label), ['Yes', 'Yes, and switch to auto mode for this session']);
+  const http = await listen(c.srv);
+  t.after(() => http.close());
+  assert.equal((await http.request('GET', `/api/sessions/${s.id}/prompt`)).json.prompt.key, p.key);
+  assert.equal(c.srv.windowPrompt(s, c.srv.windowClaude(s)).key, p.key);
+  assert.deepEqual(c.srv.answerPrompt(s, '2', p.key), { status: 200, ok: true, submitted: true });
+  assert.deepEqual(c.srv.hookAsks.poll(id), { decision: { behavior: 'allow', updatedPermissions: [bash.permission_suggestions[0]] } });
+  assert.deepEqual(c.tmux.keys, []);
+  const id2 = c.srv.hookAsks.register({ ...bash, permission_suggestions: undefined });
+  const k = c.srv.overview().find((r) => r.id === s.id).prompt.key;
+  assert.deepEqual(c.srv.answerPrompt(s, 'deny', k), { status: 200, ok: true, cancel: true });
+  assert.deepEqual(c.tmux.keys, [{ target, keys: ['Escape'] }]);
+  assert.deepEqual(c.srv.hookAsks.poll(id2), { closed: true });
+  // A held question in the same window does not show as a permission prompt.
+  c.srv.hookAsks.register(event(sessionId));
+  assert.equal(c.srv.overview().find((r) => r.id === s.id).prompt, null);
+});

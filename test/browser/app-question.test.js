@@ -173,3 +173,19 @@ test('a held question that is the only one, or a review step, has no place in it
   const q = await one({ ...SINGLE, hook: true, review: true, step: [2, 2] });
   assert.equal(q.panel().querySelector('.qhead b').textContent, 'Claude is asking');
 });
+
+test('a held question of several has Skip and Back, and shows the answer it had', async () => {
+  const p = await one({ ...SINGLE, hook: true, step: [2, 3], skip: true, back: true, was: 'Yes' });
+  const panel = p.panel();
+  assert.equal(panel.querySelector('.hint').textContent, 'Your answer was: Yes');
+  const byText = (t) => [...panel.querySelectorAll('.qbuttons button')].find((x) => x.textContent === t);
+  assert.deepEqual([...panel.querySelectorAll('.qbuttons button')].map((x) => x.textContent), ['Skip', 'Back', 'Cancel']);
+  byText('Skip').click();
+  await flush();
+  assert.deepEqual(p.answered().map((x) => x.choice), ['skip']);
+  stop();
+  const q = await one({ ...SINGLE, hook: true, step: [2, 3], back: true });
+  [...q.panel().querySelectorAll('.qbuttons button')].find((x) => x.textContent === 'Back').click();
+  await flush();
+  assert.deepEqual(q.answered().map((x) => x.choice), ['back']);
+});

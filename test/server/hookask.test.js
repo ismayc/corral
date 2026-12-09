@@ -25,10 +25,10 @@ test('cleanQuestions keeps only well formed dialogs', () => {
   assert.deepEqual(lib.cleanQuestions({ questions: [Q1] }), [Q1]);
 });
 
-test('register takes only AskUserQuestion events with a session and good questions', () => {
+test('register takes events with a tool and a session, and questions only when well formed', () => {
   const { s } = store();
   assert.equal(s.register(null), null);
-  assert.equal(s.register({ tool_name: 'Bash', session_id: 'a', tool_input: { questions: [Q1] } }), null);
+  assert.equal(s.register({ tool_name: '', session_id: 'a', tool_input: {} }), null);
   assert.equal(s.register({ tool_name: 'AskUserQuestion', session_id: '', tool_input: { questions: [Q1] } }), null);
   assert.equal(s.register({ tool_name: 'AskUserQuestion', session_id: 'a', tool_input: {} }), null);
   assert.match(s.register(ev([Q1])), /^[0-9a-f]{16}$/);
@@ -192,4 +192,141 @@ test('waitForAnswer stops on a refused question and when Claude Code is gone', a
   assert.equal(await lib.waitForAnswer({}, { call: async () => ({ status: 200, body: {} }), sleep: async () => {} }), '');
   let n = 0;
   assert.equal(await lib.waitForAnswer({}, { call: async () => ({ status: 200, body: { id: 'z', wait: true } }), sleep: async () => {}, alive: () => n++ < 2 }), '');
+});
+
+// Permission prompts and plans (held from December 8, 2026).
+const perm = (tool, input, extra = {}, sid = 'sess-p') => ({ tool_name: tool, session_id: sid, tool_input: input, ...extra });
+function pstore() {
+  return store({ status: { status: 'waiting', waitingFor: 'permission prompt' } });
+}
+
+test('a permission prompt shows the tool and what it runs, with Yes and one answer per suggestion it can name', () => {
+  const { s } = pstore();
+  const sugg = [
+    { type: 'addRules', behavior: 'allow', rules: [{ toolName: 'Bash', ruleContent: 'npm test' }, { toolName: 'Read' }], destination: 'localSettings' },
+    { type: 'addDirectories', directories: ['/a', '/b'], destination: 'session' },
+    { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+    { type: 'setMode', mode: 'odd', destination: 'session' },
+    { type: 'addRules', behavior: 'deny', rules: [{ toolName: 'Bash' }] },
+    { type: 'addRules', behavior: 'allow', rules: [] },
+    { type: 'addDirectories', directories: [] },
+    { type: 'removeRules' },
+    null,
+  ];
+  const id = s.register(perm('Bash', { command: 'npm test', description: 'Run the tests' }, { permission_suggestions: sugg }));
+  assert.equal(s.pending('sess-p'), null); // not a question
+  const a = s.pending('sess-p', 'permission');
+  const v = s.view(a);
+  assert.equal(v.text, 'Bash command\nRun the tests\n\nnpm test');
+  assert.equal(v.tool, 'Bash');
+  assert.equal(v.hook, true);
+  assert.equal('plan' in v, false);
+  assert.deepEqual(v.options.map((o) => [o.n, o.label]), [
+    ['1', 'Yes'],
+    ['2', "Yes, and don't ask again for Bash(npm test), Read"],
+    ['3', 'Yes, and allow access to /a, /b for this session'],
+    ['4', 'Yes, and switch to accept edits mode for this session'],
+  ]);
+  assert.deepEqual(s.poll(id), { wait: true });
+  assert.equal(s.answer(a, '1', 'old').status, 409);
+  assert.equal(s.answer(a, '9', v.key).status, 400);
+  assert.equal(s.answer(a, 'next', v.key).status, 400);
+  assert.deepEqual(s.answer(a, '3', v.key), { status: 200, ok: true, submitted: true });
+  assert.deepEqual(s.poll(id), { decision: { behavior: 'allow', updatedPermissions: [sugg[1]] } });
+  assert.equal(s.pending('sess-p', 'permission'), null);
+});
+
+test('a permission prompt without suggestions has Yes only, and Deny closes it and asks for Esc', () => {
+  const { s } = pstore();
+  const id = s.register(perm('Bash', { command: 'ls' }));
+  const a = s.pending('sess-p', 'permission');
+  const v = s.view(a);
+  assert.equal(v.text, 'Bash command\n\nls');
+  assert.deepEqual(v.options, [{ n: '1', label: 'Yes' }]);
+  assert.deepEqual(s.answer(a, 'deny', v.key), { status: 200, ok: true, cancel: true });
+  assert.deepEqual(s.poll(id), { closed: true });
+});
+
+test('each tool gets words of its own, long values cut', () => {
+  const { s } = pstore();
+  const text = (tool, input) => { s.register(perm(tool, input)); return s.view(s.pending('sess-p', 'permission')).text; };
+  assert.equal(text('Write', { file_path: '/f.txt', content: 'hi' }), 'Write /f.txt\n\nhi');
+  assert.equal(text('Edit', { file_path: '/f.txt', old_string: 'a', new_string: 'b' }), 'Edit /f.txt\n\n- a\n+ b');
+  assert.equal(text('WebFetch', { url: 'https://x.org' }), 'Fetch https://x.org');
+  assert.equal(text('WebSearch', { query: 'tea' }), 'Search the web for tea');
+  assert.equal(text('mcp__x__y', { a: 1 }), 'mcp__x__y\n{\n  "a": 1\n}');
+  assert.equal(text('Odd', null), 'Odd\n{}');
+  assert.equal(text('Write', { file_path: '/f', content: 'x'.repeat(2000) }).length, 'Write /f\n\n'.length + 1501);
+});
+
+test('a plan offers auto mode or manual edits, with the plan, and approving echoes it as updatedInput', () => {
+  const { s } = pstore();
+  const input = { plan: '# Plan\n1. Do it', planFilePath: '/p.md' };
+  const id = s.register(perm('ExitPlanMode', input));
+  const a = s.pending('sess-p', 'permission');
+  const v = s.view(a);
+  assert.equal(v.text, 'Claude has a plan. Would you like to proceed?');
+  assert.equal(v.plan, '# Plan\n1. Do it');
+  assert.deepEqual(v.options.map((o) => o.label), ['Yes, and use auto mode', 'Yes, manually approve edits']);
+  s.answer(a, '2', v.key);
+  assert.deepEqual(s.poll(id), { decision: { behavior: 'allow', updatedInput: input, updatedPermissions: [{ type: 'setMode', mode: 'default', destination: 'session' }] } });
+  s.register(perm('ExitPlanMode', null, {}, 'sess-q'));
+  const b = s.pending('sess-q', 'permission');
+  assert.equal(s.view(b).plan, '');
+  s.answer(b, '1', s.view(b).key);
+});
+
+test('a permission prompt counts as open only while Claude says permission prompt', () => {
+  const { s, tick } = store(); // the status says input needed
+  const id = s.register(perm('Bash', { command: 'ls' }));
+  tick(lib.OPEN_WAIT + 1);
+  assert.deepEqual(s.poll(id), { closed: true });
+});
+
+test('Skip leaves a question unanswered, Back returns to one and shows its answer, and the review lists both', () => {
+  const Q3 = { question: 'Which day?', options: [{ label: 'Mon' }, { label: 'Tue' }] };
+  const { s } = store();
+  const id = s.register(ev([Q1, Q2, Q3]));
+  const a = s.pending('sess-1');
+  let v = s.view(a);
+  assert.equal(v.back, false);
+  assert.equal(v.skip, true);
+  assert.equal('was' in v, false);
+  assert.equal(s.answer(a, 'back', v.key).status, 400); // no step before the first
+  s.answer(a, '2', v.key); // Banana
+  v = s.view(a);
+  assert.equal(v.back, true);
+  assert.deepEqual(s.answer(a, 'back', v.key), { status: 200, ok: true });
+  v = s.view(a);
+  assert.deepEqual(v.step, [1, 3]);
+  assert.equal(v.was, 'Banana');
+  s.answer(a, '1', v.key); // Apple now
+  v = s.view(a);
+  s.answer(a, '1', v.key); // tick Tea
+  assert.deepEqual(s.answer(a, 'skip', v.key), { status: 200, ok: true });
+  v = s.view(a);
+  assert.deepEqual(v.step, [3, 3]);
+  s.answer(a, '2', v.key); // Tue
+  v = s.view(a);
+  assert.equal(v.review, true);
+  assert.equal(v.back, true);
+  assert.equal(v.text, 'Fruit: Apple\nWhich drinks?: (skipped)\nWhich day?: Tue');
+  assert.equal(s.answer(a, 'skip', v.key).status, 400); // no Skip on the review step
+  s.answer(a, 'back', v.key);
+  v = s.view(a);
+  assert.equal(v.was, 'Tue');
+  s.answer(a, '1', v.key); // Mon
+  assert.equal(s.answer(a, '1', s.view(a).key).submitted, true);
+  assert.deepEqual(s.poll(id).answers, { 'Which fruit?': 'Apple', 'Which day?': 'Mon' });
+  // One question has no Skip.
+  s.register(ev([Q1], 'sess-one'));
+  const b = s.pending('sess-one');
+  assert.equal(s.view(b).skip, false);
+  assert.equal(s.answer(b, 'skip', s.view(b).key).status, 400);
+});
+
+test('waitForAnswer prints a permission decision as it is', async () => {
+  const replies = [{ status: 200, body: { id: 'p1' } }, { status: 200, body: { decision: { behavior: 'allow' } } }];
+  const out = await lib.waitForAnswer(perm('Bash', { command: 'ls' }), { call: async () => replies.shift(), sleep: async () => {} });
+  assert.deepEqual(JSON.parse(out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
 });

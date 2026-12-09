@@ -67,7 +67,8 @@ test('settings run the hook script by full paths for each event', () => {
   assert.deepEqual(s.hooks.Interrupt, [{ hooks: [{ type: 'command', command: "'/n/node' '/r/it'\\''s/corral-hook.js'", timeout: 5 }] }]);
   assert.equal(s.hooks.PermissionRequest.length, 1);
   const p = H.settings('/n/node', '/r/h.js', 8777).hooks.PermissionRequest;
-  assert.deepEqual(p[1], { matcher: 'AskUserQuestion', hooks: [{ type: 'command', command: "'/n/node' '/r/h.js' --ask 8777", timeout: H.ASK_HOURS * 3600 }] });
+  // No matcher: every tool's prompt, questions and plans included.
+  assert.deepEqual(p[1], { hooks: [{ type: 'command', command: "'/n/node' '/r/h.js' --ask 8777", timeout: H.ASK_HOURS * 3600 }] });
 });
 
 test('prune deletes event files older than 14 days', () => {
@@ -89,8 +90,8 @@ test('the server writes the hook settings, and then every claude it starts gets 
   const file = path.join(home, '.local/share/corral/hooks-settings.json');
   const s = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.match(s.hooks.PermissionRequest[0].hooks[0].command, /scripts\/corral-hook\.js'$/);
-  // A question also runs the hook's --ask side, which waits for the pages' answers on the server's port.
-  assert.equal(s.hooks.PermissionRequest[1].matcher, 'AskUserQuestion');
+  // Every prompt also runs the hook's --ask side, which waits for the pages' answers on the server's port.
+  assert.equal(s.hooks.PermissionRequest[1].matcher, undefined);
   assert.match(s.hooks.PermissionRequest[1].hooks[0].command, /scripts\/corral-hook\.js' --ask \d+$/);
   assert.equal(s.hooks.PermissionRequest[1].hooks[0].timeout, H.ASK_HOURS * 3600);
   assert.equal(srv.programFor('claude'), `claude --settings '${file}'`);

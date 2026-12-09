@@ -224,8 +224,13 @@ function questionBlock(w, { text = true, typing = true } = {}) {
     // A question the hook holds says which of the dialog's questions it is.
     q.step && q.step[1] > 1 && !q.review ? h('div', { class: 'hint' }, `Question ${q.step[0]} of ${q.step[1]}${q.header ? `: ${q.header}` : ''}`) : null,
     text ? h('pre', {}, q.text) : null,
+    // Going back to a question shows the answer it had; a new answer takes its place.
+    'was' in q ? h('div', { class: 'hint' }, `Your answer was: ${q.was}`) : null,
     h('div', { class: 'answers' }, ...answers,
       q.multi ? h('button', { class: 'primary', onclick: () => answer('next', '') }, 'Next') : null,
+      // Skip and Back, as on the Claude app's question card, for a dialog of several questions the hook holds.
+      q.skip ? h('button', { onclick: () => answer('skip', '') }, 'Skip') : null,
+      q.back ? h('button', { onclick: () => answer('back', '') }, 'Back') : null,
       q.review ? null : h('button', { class: 'deny', onclick: () => answer('deny', 'Cancelled the question.') }, 'Cancel')),
     q.multi && !q.hook && q.options.some((o) => o.free) ? h('div', { class: 'hint' }, 'To add an answer of your own here, type it in the terminal.') : null,
   ].filter(Boolean));

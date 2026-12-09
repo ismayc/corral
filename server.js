@@ -690,9 +690,10 @@ function overview({ screens = true } = {}) {
     const asking = Boolean(screen) && claude.waitingFor === 'input needed';
     const held = asking ? hookAsks.pending(claude.sessionId) : null;
     const question = held ? hookAsks.view(held) : asking ? withQuestionKey(questionPrompt(s.id, screen, screenLines(s.id, true)), claude) : null;
-    const prompt = screen && isPrompt(claude) ? withKey(permissionPrompt(s.id, screen, claude), claude) : null;
+    const heldPrompt = screen && isPrompt(claude) ? hookAsks.pending(claude.sessionId, 'permission') : null;
+    const prompt = heldPrompt ? hookAsks.view(heldPrompt) : screen && isPrompt(claude) ? withKey(permissionPrompt(s.id, screen, claude), claude) : null;
     // A permission prompt whose answers a short window cuts is held and grown as a question is, until it closes;
-    // one that can be read whole leaves the window alone.
+    // one that can be read whole (or that Corral's hook holds) leaves the window alone.
     const promptRead = Boolean(prompt && !prompt.cut);
     const holdPrompt = Boolean(screen) && isPrompt(claude) && (!promptRead || Boolean(s.grown));
     if (screens && s.tmux && !s.exited) fitQuestion(s, asking || holdPrompt, screen, asking ? Boolean(question) : promptRead);
@@ -745,6 +746,11 @@ function wrapState(cwd) {
 const withKey = (p, claude) => (p ? { ...p, key: promptKey(claude) } : null);
 // The key comes from the screen's words, as answerQuestion reads them again; the hook's event then fills in
 // the words the screen cut (lib/hooks.js fillQuestion).
+// The open permission prompt of a window, the same way.
+function windowPrompt(s, c) {
+  const held = hookAsks.pending(c.sessionId, 'permission');
+  return held ? hookAsks.view(held) : withKey(permissionPrompt(s.id, null, c), c);
+}
 // The open question of a window: from Corral's hook when it holds the question, else read off the screen.
 function windowQuestion(s, c) {
   const held = hookAsks.pending(c.sessionId);
@@ -1515,6 +1521,14 @@ function windowClaude(s) {
 function answerPrompt(s, choice, key) {
   const c = windowClaude(s);
   if (!isPrompt(c)) return { status: 409, error: 'no permission prompt is open in this window' };
+  // A prompt the hook holds gets its answer as data; Deny goes to the window as Esc, which stops the turn
+  // (a deny through the hook would let Claude carry on, and it ignores a message sent that way).
+  const held = hookAsks.pending(c.sessionId, 'permission');
+  if (held) {
+    const r = hookAsks.answer(held, choice, key);
+    if (r.cancel) tmux('send-keys', '-t', SESSION_PREFIX + s.id, 'Escape');
+    return r;
+  }
   const p = permissionPrompt(s.id, null, c);
   if (!p) return { status: 409, error: 'could not read the prompt on the screen' };
   if (key !== promptKey(c)) return { status: 409, error: 'Claude is asking something else now. Look again before answering.' };
@@ -2958,7 +2972,7 @@ const server = http.createServer(async (req, res) => {
     if (act[2] === 'prompt' && req.method === 'GET') {
       const c = windowClaude(s);
       return send(res, 200, {
-        prompt: isPrompt(c) ? withKey(permissionPrompt(s.id, null, c), c) : null,
+        prompt: isPrompt(c) ? windowPrompt(s, c) : null,
         question: c?.waitingFor === 'input needed' ? windowQuestion(s, c) : null,
       });
     }
@@ -3259,7 +3273,7 @@ module.exports = {
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
-  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
+  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,

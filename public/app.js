@@ -2146,7 +2146,7 @@ function askBar(s) {
 // with 4 long answers did not fit a 91x25 view, and Chester had to pop the window out to read it. The panel
 // is drawn again only when the question or its ticks change, so a half-typed answer stays. "Show the
 // terminal" folds it to one line, until the next question.
-const questionSig = (q) => (q ? [q.key, q.review ? 'review' : '', ...q.options.map((o) => `${o.n}${o.checked ? '+' : ''}`)].join('|') : null);
+const questionSig = (q) => (q ? [q.key, q.review ? 'review' : '', q.was ?? '', ...q.options.map((o) => `${o.n}${o.checked ? '+' : ''}`)].join('|') : null);
 function paintQuestion(w, s) {
   const q = s.question?.cut && !s.prompt ? s.question : null;
   const sig = questionSig(q);
@@ -2180,6 +2180,8 @@ function questionPanel(s, q) {
   const step = q.step && q.step[1] > 1 && !q.review ? ` (${q.step[0]} of ${q.step[1]})` : '';
   head.append(make('b', '', `${q.header || 'Claude is asking'}${step}`), make('button', 'fold'));
   panel.append(head, make('pre', 'qtext', q.text));
+  // Going back to a question shows the answer it had; a new answer takes its place.
+  if ('was' in q) panel.append(make('div', 'hint', `Your answer was: ${q.was}`));
   const answers = make('div', 'answers');
   const answer = async (choice, said, text) => {
     for (const x of panel.querySelectorAll('.answers button, .answers input')) x.disabled = true;
@@ -2227,6 +2229,13 @@ function questionPanel(s, q) {
     const next = make('button', 'allow', 'Next');
     next.onclick = () => answer('next', '');
     row.append(next);
+  }
+  // Skip and Back, as on the Claude app's question card, for a dialog of several questions the hook holds.
+  for (const [flag, choice, label] of [['skip', 'skip', 'Skip'], ['back', 'back', 'Back']]) {
+    if (!q[flag]) continue;
+    const b = make('button', '', label);
+    b.onclick = () => answer(choice, '');
+    row.append(b);
   }
   if (!q.review) {
     const cancel = make('button', 'deny', 'Cancel');

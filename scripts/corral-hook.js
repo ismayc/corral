@@ -2,9 +2,9 @@
 // The Claude Code hook in Corral's windows (lib/hooks.js says which events and why). It records the event and
 // prints nothing. CORRAL_DATA_DIR changes where the events go, as for scripts/corral-health.js.
 //
-// With --ask <port> it runs for Claude's questions only (AskUserQuestion), alongside the recording run: it hands
-// the question to Corral's server on that port and waits for the answers given on the phone or the Mac page,
-// then prints them for Claude Code (lib/hookask.js). The dialog stays open in the terminal and the Claude app
+// With --ask <port> it runs for Claude's questions (AskUserQuestion), permission prompts, and plans, alongside the
+// recording run: it hands the dialog to Corral's server on that port and waits for the answers given on the phone
+// or the Mac page, then prints them for Claude Code (lib/hookask.js). The dialog stays open in the terminal and the Claude app
 // meanwhile, and whichever answers first counts.
 const http = require('http');
 const os = require('os');

@@ -228,6 +228,23 @@ test('a held question with no header, or the only one, says less', async () => {
   assert.equal(q.$('#askbar .hint'), null);
 });
 
+test('a held question of several has Skip and Back, and shows the answer it had', async () => {
+  const p = await phone([asking({ ...HELD, skip: true, back: true, was: 'Red' })], { routes: { 'POST /api/sessions/a/answer': { ok: true } } });
+  await p.openWin('a');
+  const bar = p.$('#askbar');
+  assert.deepEqual([...bar.querySelectorAll('.hint')].map((x) => x.textContent), ['Question 2 of 3: Colors', 'Your answer was: Red']);
+  const byText = (t) => [...bar.querySelectorAll('button')].find((x) => x.textContent === t);
+  byText('Skip').click();
+  await settle();
+  const q = await phone([asking({ ...HELD, back: true })], { routes: { 'POST /api/sessions/a/answer': { ok: true } } });
+  await q.openWin('a');
+  const back = [...q.$('#askbar').querySelectorAll('button')].find((x) => x.textContent === 'Back');
+  assert.equal([...q.$('#askbar').querySelectorAll('button')].some((x) => x.textContent === 'Skip'), false);
+  back.click();
+  await settle();
+  assert.deepEqual([...answered(p), ...answered(q)].map((x) => x.choice), ['skip', 'back']);
+});
+
 test('the message box waits while Claude has a question open, so a message is not taken as the answer', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   const p = await phone([asking(SINGLE)]);

@@ -60,9 +60,9 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 
 | Remote Control | Status | Corral now |
 |---|---|---|
-| Permission prompts and AskUserQuestion forwarded, open until answered | Done | Allow or deny from the list; questions in Chat and the Mac panel as data from Corral's hook (December 8, 2026), with your own words on any question and "Question 2 of 3" |
+| Permission prompts and AskUserQuestion forwarded, open until answered | Done | Questions, permission prompts, and plans as data from Corral's hook (December 8, 2026): your own words on any question, "Question 2 of 3", Yes with Claude Code's suggestions, and a plan into auto or manual mode; Deny is Esc. A sandbox network request is still read off the screen (it runs no hook) |
 | Other dialogs close after 5 minutes (`dialogExpiry`) | N/A | Corral reads the screen; no expiry |
-| Question card: lettered answers, "Something else", a "1 of 2" pager, Skip, and Send all (seen December 8, 2026) | Partial | One question at a time with a review step; no Skip, and no going back to an earlier question |
+| Question card: lettered answers, "Something else", a "1 of 2" pager, Skip, and Send all (seen December 8, 2026) | Done | One question at a time with Skip, Back, and a review step that sends all (December 8, 2026) |
 | Mode choice: Manual, Accept edits, Plan, Auto | Done | Shift-Tab key and the card's mode switch |
 | Answer a teammate's permission prompt (changelog 2.1.336) | Gap | Unverified whether teammate prompts reach the screen Corral reads |
 | Trusted Devices, biometric step-up after 18 hours | N/A | Tailscale identity decides who gets in |
