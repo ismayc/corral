@@ -10,6 +10,14 @@ in `package.json`.
   tap opens it again. The phone remembers which groups are folded. A folded
   group says how many of its windows wait on a prompt or a question, and its
   chip at the top opens it.
+- **Model and effort picker on the phone.** Under the message box, a window
+  shows its model and effort ("Opus 5.5 · high"), as the Claude app does. A
+  tap opens a sheet to pick another model or effort for that window only.
+  Corral sends `/model` or `/effort` and then puts back the defaults for new
+  sessions, which Claude Code would otherwise change too. The effort comes
+  from a small file that the status line script writes for each session
+  (`~/.claude/cache/statusline-usage/sessions/`), because Claude Code shows
+  the effort only to that script. A window with no such file shows no picker.
 
 ## 0.10.0 (December 8, 2026)
 

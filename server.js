@@ -704,6 +704,7 @@ function overview({ screens = true } = {}) {
         cleared: rest === 'cleared', compacted: rest === 'compacted', lastPrompt: sent?.text ?? null, lastPromptAt: sent?.at ?? null,
         wrapped: claude.status === 'idle' && !rest && isWrapUp(sent?.text) ? wrapState(claude.cwd || s.cwd) : null,
         usage: screens ? windowUsage(claude) : null,
+        model: screens ? modelOf(claude.sessionId) : null,
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
@@ -817,6 +818,67 @@ async function stopAgent(s, text, { pause = 400 } = {}) {
   await key('Escape');
   return { status: 200, ok: true, stopped: running };
 }
+// The phone's model and effort picker (December 9, 2026). Claude Code gives a session's effort only to the
+// status line script, so Chester's script (~/.claude/statusline-command.sh) writes each session's model and
+// effort to MODEL_DIR/<session id>.json whenever they change, and Corral reads that file.
+const MODEL_DIR = path.join(CLAUDE_DIR, 'cache', 'statusline-usage', 'sessions');
+const MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+function modelOf(sessionId) {
+  const d = readJsonFile(path.join(MODEL_DIR, `${sessionId}.json`));
+  if (typeof d?.name !== 'string') return null;
+  return { name: d.name, effort: EFFORTS.includes(d.effort) ? d.effort : null };
+}
+// `/model X` and `/effort X` switch the window at once (Claude Code 2.1.340), but each also saves the pick as
+// the default for new sessions: `model`, and `modelSettings.<model id>.effortLevel`, in ~/.claude/settings.json.
+// Chester wants a pick to change one window only, so both keys go back as they were once the command has
+// written them; the window keeps its pick (checked December 9, 2026). With a conversation in the prompt cache,
+// /model first asks "Switch model?" (the next reply re-reads the history). The phone says so before it sends,
+// so 1 answers it here. Each command waits until settings.json changes, at most `steps` checks.
+async function setModel(s, { model, effort } = {}, { pause = 300, steps = 12 } = {}) {
+  if (model !== undefined && !MODELS.includes(model)) return { status: 400, error: 'unknown model' };
+  if (effort !== undefined && !EFFORTS.includes(effort)) return { status: 400, error: 'unknown effort' };
+  if (model === undefined && effort === undefined) return { status: 400, error: 'nothing to change' };
+  const c = s.tmux && windowClaude(s);
+  if (!c) return { status: 409, error: 'Claude Code is not running in this window' };
+  if (c.status !== 'idle') return { status: 409, error: 'wait until Claude is idle' };
+  if (queueLib.inputDraft(screenLines(s.id, true)) !== '') return { status: 409, error: 'something is typed in its input box' };
+  const file = path.join(CLAUDE_DIR, 'settings.json');
+  const before = readJsonFile(file) || {};
+  const mtime = () => { try { return fs.statSync(file).mtimeMs; } catch { return 0; } };
+  const target = SESSION_PREFIX + s.id;
+  const run = async (command) => {
+    const was = mtime();
+    let confirmed = false;
+    tmux('send-keys', '-t', target, '-l', command);
+    tmux('send-keys', '-t', target, 'Enter');
+    for (let i = 0; i < steps && mtime() === was; i++) {
+      await new Promise((r) => setTimeout(r, pause));
+      if (!confirmed && (screenLines(s.id) || []).some((l) => /^\s*Switch model\?\s*$/.test(l))) {
+        tmux('send-keys', '-t', target, '1');
+        confirmed = true;
+      }
+    }
+  };
+  if (model) await run(`/model ${model}`);
+  if (effort) await run(`/effort ${effort}`);
+  const now = readJsonFile(file);
+  if (now) {
+    let changed = false;
+    for (const k of ['model', 'modelSettings']) {
+      if (JSON.stringify(now[k]) === JSON.stringify(before[k])) continue;
+      if (before[k] === undefined) delete now[k]; else now[k] = before[k];
+      changed = true;
+    }
+    if (changed) {
+      const tmp = `${file}.corral.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(now, null, 2) + '\n', { mode: fs.statSync(file).mode });
+      fs.renameSync(tmp, file);
+    }
+  }
+  return { status: 200, ok: true };
+}
+
 // What a slash command drew on the screen, for the phone's Command output sheet: Claude Code keeps the output of
 // /context, /usage, and the like off the transcript (none of 800 transcripts had it, December 7, 2026). With the
 // input box drawn (a rule, then a "❯" line), the output is the lines above it, from the last "❯ /<cmd>" echo; with
@@ -2965,7 +3027,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -3045,6 +3107,12 @@ const server = http.createServer(async (req, res) => {
       if (r.error) return send(res, r.status, { error: r.error });
       res.writeHead(200, { 'Content-Type': r.type, ...IMAGE_HEADERS });
       return res.end(r.data);
+    }
+    if (act[2] === 'model' && req.method === 'POST') {
+      const body = await readJson(req);
+      const pick = (v) => (typeof v === 'string' ? v : undefined);
+      const { status, ...r } = await setModel(s, { model: pick(body?.model), effort: pick(body?.effort) });
+      return send(res, status, r);
     }
     if (act[2] === 'agents' && req.method === 'POST') {
       const body = await readJson(req);
@@ -3272,7 +3340,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
-  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

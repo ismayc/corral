@@ -340,6 +340,41 @@ async function cardKey(w, key) {
   setTimeout(refresh, 700);
 }
 
+// The window's model and effort under the message box, as on the Claude app ("Opus 5.5 · high"), from the
+// file the Mac's status line writes for each session. A tap picks another model or effort for this window
+// only: the Mac sends /model or /effort, then puts back the defaults for new sessions that Claude Code saves.
+const MODEL_PICKS = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const EFFORT_PICKS = ['low', 'medium', 'high', 'xhigh', 'max'];
+function renderModel(w) {
+  const bar = $('#modelbar');
+  const m = w?.claude?.model;
+  bar.hidden = !m;
+  if (!m) return;
+  const text = m.effort ? `${m.name} · ${m.effort}` : m.name;
+  if (bar.textContent !== text) bar.replaceChildren(h('button', { 'aria-label': `Model and effort: ${text}`, onclick: () => modelSheet(w.id) }, text));
+}
+function modelSheet(id) {
+  const w = windows.find((x) => x.id === id);
+  const m = w?.claude?.model;
+  if (!m) return;
+  const idle = w.claude.status === 'idle';
+  const pick = async (body, done) => {
+    closeSheet();
+    try {
+      await api(`/api/sessions/${w.id}/model`, { method: 'POST', body });
+      toast(done);
+    } catch { toast('Could not change that.'); }
+  };
+  const row = (items) => h('div', { class: 'picks' }, ...items.map(([label, on, fn]) => h('button', { class: on ? 'on' : '', disabled: idle ? null : '', onclick: fn }, label)));
+  sheet('Model and effort',
+    idle ? h('p', { class: 'hint' }, 'Only this window changes. New sessions keep your default.') : h('p', { class: 'hint' }, 'Claude is busy. Pick again when it waits for you.'),
+    h('div', { class: 'pickhead' }, 'Model'),
+    row(MODEL_PICKS.map(([k, label]) => [label, m.name.startsWith(label), () => pick({ model: k }, `${w.label} now uses ${label}.`)])),
+    h('p', { class: 'hint' }, 'A new model reads the whole conversation again on its first reply, which uses more of your limit.'),
+    m.effort ? [h('div', { class: 'pickhead' }, 'Effort'),
+      row(EFFORT_PICKS.map((e) => [e, m.effort === e, () => pick({ effort: e }, `${w.label} now uses ${e} effort.`)]))] : null);
+}
+
 // A general sheet for the window menu, the last reply, renaming, and the quick reply editor.
 // A search sheet passes tall, so its box stays near the top of the screen with the keyboard open.
 function sheet(title, ...body) {
@@ -347,7 +382,7 @@ function sheet(title, ...body) {
   if (tall) body.shift();
   $('#gen').classList.toggle('tall', tall);
   $('#gentitle').textContent = title;
-  $('#genbody').replaceChildren(...body);
+  $('#genbody').replaceChildren(...body.flat().filter((x) => x != null));
   $('#gen').hidden = false;
 }
 const closeSheet = () => { $('#gen').hidden = true; };
@@ -593,6 +628,7 @@ async function refresh() {
     renderAskbar(w);
     renderView();
     renderLastPrompt(w);
+    renderModel(w);
   }
   if (!$('#home').hidden) renderList();
 }
@@ -874,6 +910,7 @@ function openTerm(info, swiped) {
   askShown = null;
   renderAskbar(w);
   renderLastPrompt(w);
+  renderModel(w);
   const term = new Terminal({ fontFamily: 'Menlo, Monaco, ui-monospace, monospace', fontSize, cursorBlink: false,
     scrollback: 1000, linkHandler: { activate: (e, uri) => linkSheet(uri) },
     theme: { background: '#100e15', cursor: '#c9c1ff', selectionBackground: '#4d4366' } });

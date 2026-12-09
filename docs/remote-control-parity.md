@@ -54,7 +54,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Fork the session from the menu or from an earlier message (needs 2.1.277) | Gap | None |
 | Rewind to a message (documented for cloud sessions) | N/A | Unconfirmed for Remote Control |
 | `/model`, `/effort`, `/rename`, `/fast`, `/color` with a value | Done | Typed in the message box |
-| Model and effort shown and chosen under the input ("Opus 5.5 Medium", seen) | Partial | The status line shows the model; no picker |
+| Model and effort shown and chosen under the input ("Opus 5.5 Medium", seen) | Done | "Opus 5.5 · high" under the message box opens a picker; a pick changes that window only, and the defaults for new sessions stay. The effort comes from a file the status line script writes |
 
 ## Permissions and questions
 

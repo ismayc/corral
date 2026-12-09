@@ -297,6 +297,14 @@
   #msg { flex:1; min-width:0; resize:none; max-height:30vh; padding:10px 12px; border-radius:18px; border:1px solid var(--rail);
          background:var(--ground); color:var(--text); font:16px/1.35 -apple-system, BlinkMacSystemFont, sans-serif; }
   #msg::placeholder { color:var(--muted); }
+  /* The model and effort under the message box; the safe area moves below it when it shows. */
+  #modelbar { background:var(--panel); padding:0 12px calc(6px + env(safe-area-inset-bottom)); flex:none; }
+  #compose:has(+ #modelbar:not([hidden])) { padding-bottom:4px; }
+  #modelbar button { border:0; background:none; padding:2px 4px; color:var(--muted); font-size:13px; }
+  .sheetbody .pickhead { color:var(--muted); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; margin:14px 0 6px; }
+  .sheetbody .picks { display:flex; flex-wrap:wrap; gap:8px; }
+  .sheetbody .picks button { padding:10px 14px; font-size:16px; }
+  .sheetbody .picks button.on { background:var(--fence); border-color:var(--fence); }
   /* Slash commands matching what is typed after "/" in the message box */
   #slash { flex:none; max-height:38vh; overflow-y:auto; background:var(--panel); border-top:1px solid var(--rail); }
   #slash button { display:block; width:100%; text-align:left; padding:8px 12px; border:0; border-radius:0; background:none;
@@ -433,6 +441,7 @@
     <textarea id="msg" rows="1" placeholder="Message or dictate" enterkeyhint="send" autocapitalize="sentences"></textarea>
     <button id="send" class="primary">Send</button>
   </div>
+  <div id="modelbar" hidden></div>
 </section>
 
 <section id="histview" class="view" hidden>
