@@ -97,6 +97,14 @@ const needsYou = (w) => statusOf(w).rank === 0;
 let marks = { todo: [], later: [] };
 const MARKS = { todo: 'TO-DO', later: 'Later' };
 const TODO_RANK = 5, LATER_RANK = 6;
+// Groups folded with a tap on their header (December 9, 2026: TO-DO was in the way on every scroll).
+// Kept on this phone only. A folded group still counts its windows, and says how many need you.
+let folded = load('corral.m.folded', []);
+function toggleFold(rank) {
+  folded = folded.includes(rank) ? folded.filter((r) => r !== rank) : [...folded, rank];
+  store('corral.m.folded', folded);
+  renderList();
+}
 const isCleared = (w) => w.claude?.status === 'idle' && w.claude.cleared;
 const markOf = (w) => (!w.cwd || isCleared(w) ? null : Object.keys(MARKS).find((k) => marks[k].includes(w.cwd)) || null);
 const isTodoWin = (w) => markOf(w) === 'todo';
@@ -605,10 +613,15 @@ function renderList() {
   for (const w of sorted) {
     const st = statusOf(w);
     const rank = rankOf(w);
+    const shut = folded.includes(rank);
     if (rank !== lastRank) {
-      kids.push(h('div', { class: 'section', id: `group-${rank}` }, GROUPS[rank].title, h('span', { class: 'n' }, String(count[rank]))));
+      const need = shut ? sorted.filter((x) => rankOf(x) === rank && statusOf(x).cls === 'need').length : 0;
+      kids.push(h('div', { class: `section fold${shut ? ' shut' : ''}`, id: `group-${rank}`, role: 'button', tabindex: '0', 'aria-expanded': String(!shut),
+        onclick: () => toggleFold(rank), onkeydown: (e) => { if (e.key === 'Enter') toggleFold(rank); } },
+        GROUPS[rank].title, h('span', { class: 'n' }, String(count[rank])), need ? h('span', { class: 'needs' }, `${need} need${need === 1 ? 's' : ''} you`) : null));
       lastRank = rank;
     }
+    if (shut) continue;
     const stop = (e) => e.stopPropagation();
     const busy = w.claude?.status === 'busy';
     const tags = [
@@ -640,7 +653,7 @@ function renderList() {
   list.replaceChildren(...kids, spacer);
   // Room after the last group, so jumping to any group can bring its header to the top.
   const lastHead = [...list.querySelectorAll('.section[id^="group-"]')].pop();
-  if (lastHead?.nextElementSibling) {
+  if (lastHead?.nextElementSibling?.classList.contains('card')) {
     const tail = list.scrollHeight - (groupTop(lastHead.nextElementSibling) - lastHead.offsetHeight - 8);
     spacer.style.height = `${Math.max(0, list.clientHeight - tail)}px`;
   }
@@ -680,6 +693,8 @@ function groupTop(el) {
   return list.scrollTop + el.getBoundingClientRect().top - list.getBoundingClientRect().top;
 }
 function jumpTo(rank) {
+  // A chip opens its group when the group is folded.
+  if (folded.includes(rank)) toggleFold(rank);
   const el = document.getElementById(`group-${rank}`);
   const first = el?.nextElementSibling;
   if (first) $('#list').scrollTo({ top: Math.max(0, groupTop(first) - el.offsetHeight - 8), behavior: 'smooth' });

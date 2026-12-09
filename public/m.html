@@ -62,6 +62,11 @@
   /* In the list, each group's header stays at the top while its windows scroll under it. */
   #list .section { position:sticky; top:0; z-index:2; background:var(--ground); display:flex; gap:8px; align-items:baseline; }
   #list .section .n { color:var(--text); }
+  /* A tap on a group's header folds it: the arrow shows which way it is. */
+  #list .section.fold { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #list .section.fold::before { content:'▾'; width:10px; }
+  #list .section.fold.shut::before { content:'▸'; }
+  #list .section .needs { color:var(--idle); text-transform:none; letter-spacing:0; font-weight:600; }
   /* The summary under the title: one chip per group, which jumps to it. */
   #jump { display:flex; gap:8px; padding:8px 12px; overflow-x:auto; background:var(--panel); border-bottom:1px solid var(--rail);
           flex:none; scrollbar-width:none; }

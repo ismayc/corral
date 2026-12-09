@@ -77,3 +77,37 @@ test('removing the only window from a list the Mac has not yet changed still sav
   await settle();
   assert.deepEqual(todo, []);
 });
+
+test('a tap on a group header folds the group, keeps its count, and is remembered on the phone', async () => {
+  const p = await phone([win('todo1'), win('turn', { claude: claude('idle', { since: 2 }) })], { routes: routes([R('todo1')]) });
+  const head = () => p.$('#group-5');
+  assert.equal(head().getAttribute('aria-expanded'), 'true');
+  head().click();
+  assert.deepEqual(p.$$('.card').map((c) => c.dataset.id), ['turn']);
+  assert.equal(head().textContent, 'TO-DO1');
+  assert.equal(head().getAttribute('aria-expanded'), 'false');
+  assert.ok(head().classList.contains('shut'));
+  assert.deepEqual(JSON.parse(p.window.localStorage.getItem('corral.m.folded')), [5]);
+  head().dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.deepEqual(p.$$('.card').map((c) => c.dataset.id), ['todo1', 'turn']);
+  assert.deepEqual(JSON.parse(p.window.localStorage.getItem('corral.m.folded')), []);
+  head().dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'a' }));
+  assert.equal(head().getAttribute('aria-expanded'), 'true');
+});
+
+test('a folded group says how many of its windows need you, and its chip opens it', async () => {
+  const ask = { claude: claude('waiting', { waitingFor: 'permission prompt' }) };
+  const p = await phone([win('t1', ask), win('t2', ask), win('t3'), win('s')], { routes: routes([R('t1'), R('t2'), R('t3')]), storage: { 'corral.m.folded': [5, 2] } });
+  assert.deepEqual(p.$$('.card').map((c) => c.dataset.id), []);
+  assert.equal(p.$('#group-5 .needs').textContent, '2 need you');
+  assert.equal(p.$('#group-2 .needs'), null);
+  p.$('#jump button[data-rank="5"]').click();
+  assert.deepEqual(p.$$('.card').map((c) => c.dataset.id).sort(), ['t1', 't2', 't3']);
+  p.$('#jump button[data-rank="5"]').click();
+  assert.equal(p.$$('.card').length, 3);
+});
+
+test('a folded group with one window that needs you says so in the singular', async () => {
+  const p = await phone([win('t1', { claude: claude('waiting', { waitingFor: 'input needed' }) })], { routes: routes([R('t1')]), storage: { 'corral.m.folded': [5] } });
+  assert.equal(p.$('#group-5 .needs').textContent, '1 needs you');
+});

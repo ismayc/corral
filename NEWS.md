@@ -3,6 +3,14 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Fold a group on the phone.** A tap on a group's header (TO-DO, Waiting
+  for you, and the others) folds it to one line with its count, and a second
+  tap opens it again. The phone remembers which groups are folded. A folded
+  group says how many of its windows wait on a prompt or a question, and its
+  chip at the top opens it.
+
 ## 0.10.0 (December 8, 2026)
 
 - **Permission prompts and plans answered through Corral's hook too.** The
