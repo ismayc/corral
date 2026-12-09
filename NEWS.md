@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.9.0 (December 8, 2026)
 
 - **Questions answered through Corral's hook, as the Claude app does.**
   Corral used to read each question off the terminal screen and answer it
