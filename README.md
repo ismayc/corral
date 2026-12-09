@@ -402,7 +402,16 @@ network between your own devices.
   shells, each with its folder and when it last printed. A bar under the
   title counts each group (Your turn, Working, Shells) and jumps to it, and
   each group's header stays at the top while you scroll through it. When a
-  session finishes while the page is open, a notice says so.
+  session finishes while the page is open, a notice says so. Tap a group's
+  header to fold it to one line with its count; a folded group says how many
+  of its windows wait on you, and the phone remembers which groups are
+  folded.
+- **Pick the model and effort.** Under the message box, a Claude window shows
+  its model and effort ("Opus 5.5 · high"). Tap it to pick another model or
+  effort for that window only: Corral sends `/model` or `/effort`, then puts
+  back the defaults for new sessions, which Claude Code would otherwise
+  change too. The effort comes from a small file the status line script
+  writes for each session, so a window with no such file shows no picker.
 - **Stop, switch modes, and more from the card.** A working session's card
   shows how long it has been working and a **Stop** button (Esc, without
   opening the window). Each Claude card shows its permission mode (Accept

@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.11.0 (December 9, 2026)
 
 - **Fold a group on the phone.** A tap on a group's header (TO-DO, Waiting
   for you, and the others) folds it to one line with its count, and a second
