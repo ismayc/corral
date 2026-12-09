@@ -194,3 +194,51 @@ test('an answer with a preview shows it under its description, spacing kept', as
   const pre = [...p.card('a').querySelectorAll('.answers .preview')];
   assert.deepEqual(pre.map((x) => x.textContent), ['+--+\n|  |']);
 });
+
+// A question held by Corral's hook (q.hook, December 8, 2026): it takes words of your own on a multi-select
+// question too, and says which of the dialog's questions it is.
+const HELD = {
+  key: 'h1', text: 'Pick colors', header: 'Colors', review: false, multi: true, hook: true, step: [2, 3],
+  options: [
+    { n: '1', label: 'Red', detail: '', checked: false }, { n: '2', label: 'Green', detail: '', checked: true },
+    { n: '3', label: 'Type something else', detail: '', free: true },
+  ],
+};
+
+test('a held multi-select question offers an answer of your own and says which question it is', async () => {
+  const p = await phone([asking(HELD)], { routes: { 'POST /api/sessions/a/answer': { ok: true } } });
+  await p.openWin('a');
+  const bar = p.$('#askbar');
+  assert.equal(bar.querySelector('.hint').textContent, 'Question 2 of 3: Colors');
+  const input = bar.querySelector('.mine input');
+  assert.ok(input);
+  input.value = 'Teal';
+  bar.querySelector('.mine button').click();
+  await settle();
+  assert.deepEqual(answered(p), [{ question: true, choice: '3', key: 'h1', text: 'Teal' }]);
+  assert.equal([...bar.querySelectorAll('.hint')].length, 1); // no "type it in the terminal" hint
+});
+
+test('a held question with no header, or the only one, says less', async () => {
+  const p = await phone([asking({ ...HELD, header: undefined, step: [1, 2], multi: false, options: HELD.options.map(({ checked, ...o }) => o) })]);
+  await p.openWin('a');
+  assert.equal(p.$('#askbar .hint').textContent, 'Question 1 of 2');
+  const q = await phone([asking({ ...HELD, step: [1, 1] })]);
+  await q.openWin('a');
+  assert.equal(q.$('#askbar .hint'), null);
+});
+
+test('the message box waits while Claude has a question open, so a message is not taken as the answer', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const p = await phone([asking(SINGLE)]);
+  const { ws, term } = await p.openWin('a');
+  p.$('#msg').value = 'a note';
+  p.$('#send').click();
+  assert.deepEqual(term.pasted, []);
+  assert.equal(p.$('#msg').value, 'a note');
+  assert.equal(p.toast(), 'Claude has a question open. Answer it above or Cancel it, then send your message.');
+  p.$('#msg').value = '';
+  p.$('#send').click(); // Enter alone still goes, as before
+  mock.timers.tick(0);
+  assert.deepEqual(p.typed(ws), ['\r']);
+});

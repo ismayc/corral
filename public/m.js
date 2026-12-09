@@ -218,13 +218,16 @@ function questionBlock(w, { text = true, typing = true } = {}) {
     // A preview (a mockup or code from Claude's question, by way of Corral's hook) keeps its spacing.
     o.preview ? h('pre', { class: 'preview' }, o.preview) : null);
   };
-  const answers = q.options.filter((o) => !(o.free && q.multi)).map((o, i) => (o.free ? mine(o) : button(o, i)));
+  // Corral's hook takes words of your own on a multi-select question too (q.hook); the screen's keys do not.
+  const answers = q.options.filter((o) => !(o.free && q.multi && !q.hook)).map((o, i) => (o.free ? mine(o) : button(o, i)));
   block.append(...[
+    // A question the hook holds says which of the dialog's questions it is.
+    q.step && q.step[1] > 1 && !q.review ? h('div', { class: 'hint' }, `Question ${q.step[0]} of ${q.step[1]}${q.header ? `: ${q.header}` : ''}`) : null,
     text ? h('pre', {}, q.text) : null,
     h('div', { class: 'answers' }, ...answers,
       q.multi ? h('button', { class: 'primary', onclick: () => answer('next', '') }, 'Next') : null,
       q.review ? null : h('button', { class: 'deny', onclick: () => answer('deny', 'Cancelled the question.') }, 'Cancel')),
-    q.multi && q.options.some((o) => o.free) ? h('div', { class: 'hint' }, 'To add an answer of your own here, type it in the terminal.') : null,
+    q.multi && !q.hook && q.options.some((o) => o.free) ? h('div', { class: 'hint' }, 'To add an answer of your own here, type it in the terminal.') : null,
   ].filter(Boolean));
   return block;
 }
@@ -1018,6 +1021,12 @@ msg.addEventListener('input', grow);
 function sendMsg() {
   if (!current) return;
   const text = msg.value;
+  // Words typed into an open question become its "Type something else" answer, and Enter sends them: on
+  // December 8, 2026 a test's "/exit" went to Claude as the answer. So a message waits while Claude asks.
+  if (text.trim() && askWindow?.id === current.info.id && askWindow.claude?.waitingFor === 'input needed') {
+    toast('Claude has a question open. Answer it above or Cancel it, then send your message.');
+    return;
+  }
   if (text) current.term.paste(text);
   setTimeout(() => sendRaw('\r'), text ? 80 : 0);
   msg.value = ''; grow();

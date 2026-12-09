@@ -29,6 +29,7 @@ const alertsLib = require('./lib/alerts');
 const asksLib = require('./lib/asks');
 const batteryLib = require('./lib/battery');
 const hooksLib = require('./lib/hooks');
+const { createAskStore } = require('./lib/hookask');
 const transcriptsLib = require('./lib/transcripts');
 const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
@@ -595,7 +596,7 @@ let hooksOn = false;
 const hookLog = hooksLib.createHookLog(HOOKS_DIR);
 function installHooks() {
   try {
-    writeJson(HOOKS_SETTINGS, hooksLib.settings(process.execPath, path.join(__dirname, 'scripts', 'corral-hook.js')));
+    writeJson(HOOKS_SETTINGS, hooksLib.settings(process.execPath, path.join(__dirname, 'scripts', 'corral-hook.js'), PORT));
     hooksOn = true;
   } catch (e) {
     console.error('hook settings not written:', e.message);
@@ -607,6 +608,19 @@ function installHooks() {
 function readJsonFile(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
+
+// Claude Code's status for one conversation, from the session files of the running instances, or null.
+function claudeStatusOf(sessionId) {
+  let names = [];
+  try { names = fs.readdirSync(path.join(CLAUDE_DIR, 'sessions')).filter((n) => n.endsWith('.json')); } catch { return null; }
+  for (const n of names) {
+    const d = readJsonFile(path.join(CLAUDE_DIR, 'sessions', n));
+    if (d?.sessionId === sessionId) return { status: d.status ?? null, waitingFor: d.status === 'waiting' ? d.waitingFor ?? null : null };
+  }
+  return null;
+}
+// Questions that Corral's hook holds open until the pages answer them (lib/hookask.js).
+const hookAsks = createAskStore({ statusOf: claudeStatusOf });
 
 // Claude Code writes ~/.claude/sessions/<pid>.json for each running instance, naming its conversation.
 // The window's Claude is somewhere under the pane's shell, so walk the process tree down from it.
@@ -674,7 +688,8 @@ function overview({ screens = true } = {}) {
     const screen = screens && claude && s.tmux ? screenLines(s.id) : null;
     const rest = screens && claude ? restState(claude) : null;
     const asking = Boolean(screen) && claude.waitingFor === 'input needed';
-    const question = asking ? withQuestionKey(questionPrompt(s.id, screen, screenLines(s.id, true)), claude) : null;
+    const held = asking ? hookAsks.pending(claude.sessionId) : null;
+    const question = held ? hookAsks.view(held) : asking ? withQuestionKey(questionPrompt(s.id, screen, screenLines(s.id, true)), claude) : null;
     const prompt = screen && isPrompt(claude) ? withKey(permissionPrompt(s.id, screen, claude), claude) : null;
     // A permission prompt whose answers a short window cuts is held and grown as a question is, until it closes;
     // one that can be read whole leaves the window alone.
@@ -730,6 +745,11 @@ function wrapState(cwd) {
 const withKey = (p, claude) => (p ? { ...p, key: promptKey(claude) } : null);
 // The key comes from the screen's words, as answerQuestion reads them again; the hook's event then fills in
 // the words the screen cut (lib/hooks.js fillQuestion).
+// The open question of a window: from Corral's hook when it holds the question, else read off the screen.
+function windowQuestion(s, c) {
+  const held = hookAsks.pending(c.sessionId);
+  return held ? hookAsks.view(held) : withQuestionKey(questionPrompt(s.id, null, screenLines(s.id, true)), c);
+}
 const withQuestionKey = (q, claude) => (q ? { ...hooksLib.fillQuestion(q, hookLog.latest(claude.sessionId).PermissionRequest), key: questionKey(claude, q) } : null);
 
 // With `styled`, the lines keep their color codes (capture-pane -e).
@@ -1530,7 +1550,12 @@ const labelSgr = (l) => l.match(/\d+\.(?:\x1b\[[0-9;]*m)*\s+((?:\x1b\[[0-9;]*m)*
 //   ↑/↓ to navigate · Enter to submit · ctrl+g to edit in VS Code · Esc to cancel (the box of "Type something else")
 //   Enter to select · Esc to cancel                                            (a 39-column window)
 // On December 7, 2026 the new order hid a mail-triager question from the phone's Chat and the Mac page's panel.
-const QUESTION_FOOTER = /^(?:(?:↑\/↓|←\/→) to \w+ · )*(?:Enter to (?:select|submit)|Space to toggle)\b.*\bEsc to cancel$/;
+// Claude Code 2.1.340 (December 8, 2026) has one more, on a multi-select question when the cursor is on Next or
+// words of your own are typed in:
+//   ↑/↓ to navigate · Enter to confirm · Esc to cancel
+//   ↑/↓ to navigate · Enter to confirm · ctrl+g to edit in VS Code · Esc to cancel
+// A question that Corral's hook holds (lib/hookask.js) needs none of this: the pages get it as data.
+const QUESTION_FOOTER = /^(?:(?:↑\/↓|←\/→) to \w+ · )*(?:Enter to (?:select|submit|confirm)|Space to toggle)\b.*\bEsc to cancel$/;
 // The row over the question: "Ask · Mail logs" for one question, "Ask  Fruit ✔   Colors   Submit" for
 // several (Claude Code 2.1.339), or "←  ☐ Fruit  ✔ Colors  ✔ Submit  →" before it.
 const ASK_ROW = /^\s*(?:Ask(?: · |\s{2,}|$)|(?:←\s+)?[☐☒✔]\s)/;
@@ -1724,6 +1749,13 @@ const questionKey = (claude, q) => crypto.createHash('sha256')
 function answerQuestion(s, choice, key, text) {
   const c = windowClaude(s);
   if (c?.waitingFor !== 'input needed') return { status: 409, error: 'no question is open in this window' };
+  // A question the hook holds gets its answers as data; only a cancel goes to the window, as Esc.
+  const held = hookAsks.pending(c.sessionId);
+  if (held) {
+    const r = hookAsks.answer(held, choice, key, text);
+    if (r.cancel) tmux('send-keys', '-t', SESSION_PREFIX + s.id, 'Escape');
+    return r;
+  }
   const q = questionPrompt(s.id);
   if (!q) return { status: 409, error: 'could not read the question on the screen' };
   if (key !== questionKey(c, q)) return { status: 409, error: 'Claude is asking something else now. Look again before answering.' };
@@ -2897,6 +2929,18 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, version: pageVersion(), uptime: Math.round(process.uptime()), windows: [...sessions.values()].filter((x) => !x.exited).length });
   }
   if (url.pathname === '/api/version' && req.method === 'GET') return send(res, 200, { version: pageVersion() });
+  // scripts/corral-hook.js --ask, from this Mac only: a question to hold (POST), then whether it has its answers.
+  if (url.pathname === '/api/hook/ask' && req.method === 'POST') {
+    if (!access.local) return send(res, 403, { error: 'only from this Mac' });
+    const id = hookAsks.register(await readJson(req));
+    return id ? send(res, 200, { id }) : send(res, 400, { error: 'not a question' });
+  }
+  const held = url.pathname.match(/^\/api\/hook\/ask\/([0-9a-f]{16})$/);
+  if (held && req.method === 'GET') {
+    if (!access.local) return send(res, 403, { error: 'only from this Mac' });
+    const r = hookAsks.poll(held[1]);
+    return r ? send(res, 200, r) : send(res, 404, { error: 'no such question' });
+  }
   if (url.pathname === '/api/hub' && req.method === 'GET') return send(res, 200, { url: urlFile(HUB_FILE), watch: urlFile(WATCH_FILE) });
   if (url.pathname === '/api/remote' && req.method === 'GET') {
     return send(res, 200, { url: tailnet?.served ? tailnet.url : null, machine: tailnet?.machine || null, remote: Boolean(access.remote) });
@@ -2915,7 +2959,7 @@ const server = http.createServer(async (req, res) => {
       const c = windowClaude(s);
       return send(res, 200, {
         prompt: isPrompt(c) ? withKey(permissionPrompt(s.id, null, c), c) : null,
-        question: c?.waitingFor === 'input needed' ? withQuestionKey(questionPrompt(s.id, null, screenLines(s.id, true)), c) : null,
+        question: c?.waitingFor === 'input needed' ? windowQuestion(s, c) : null,
       });
     }
     if (act[2] === 'answer' && req.method === 'POST') {
@@ -2925,6 +2969,9 @@ const server = http.createServer(async (req, res) => {
       const key = typeof body.key === 'string' ? body.key : null;
       // {question: true} answers Claude's question dialog; otherwise the answer is to a permission prompt.
       const { status, ...r } = body.question ? answerQuestion(s, body.choice, key, body.text) : answerPrompt(s, body.choice, key);
+      // Each answer is logged (the choice's number, not any words typed), so a report of a question that would
+      // not take an answer can be checked: on December 8, 2026 nothing showed what had been tried.
+      console.log(`answer ${s.label}: ${body.question ? 'question' : 'prompt'} ${body.choice.slice(0, 8)} from ${access.remote ? 'another device' : 'this Mac'}: ${status}${r.error ? ` ${r.error}` : ''}${r.submitted ? ' (sent by the hook)' : ''}`);
       return send(res, status, r);
     }
     if (act[2] === 'key' && req.method === 'POST') {
@@ -3212,7 +3259,7 @@ module.exports = {
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
-  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
+  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,

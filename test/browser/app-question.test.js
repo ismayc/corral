@@ -152,3 +152,24 @@ test('no panel for a question that fits, or while a permission prompt is open', 
   await p.poll();
   assert.equal(p.panel(), null);
 });
+
+// A question Corral's hook holds (q.hook, December 8, 2026) takes words of your own on a multi-select question,
+// and its head says which of the dialog's questions it is.
+test('a held question shows its place in the dialog and takes a typed answer on a multi-select question', async () => {
+  const p = await one({ ...Q, hook: true, step: [2, 3] });
+  const panel = p.panel();
+  assert.equal(panel.querySelector('.qhead b').textContent, 'Keep signed in (2 of 3)');
+  assert.equal(panel.querySelector('.hint'), null);
+  panel.querySelector('.mine input').value = 'Passkeys';
+  panel.querySelector('.mine button').click();
+  await flush();
+  assert.deepEqual(p.answered(), [{ question: true, choice: '4', key: 'q1', text: 'Passkeys' }]);
+});
+
+test('a held question that is the only one, or a review step, has no place in its head', async () => {
+  const p = await one({ ...SINGLE, hook: true, step: [1, 1] });
+  assert.equal(p.panel().querySelector('.qhead b').textContent, 'Claude is asking');
+  stop();
+  const q = await one({ ...SINGLE, hook: true, review: true, step: [2, 2] });
+  assert.equal(q.panel().querySelector('.qhead b').textContent, 'Claude is asking');
+});

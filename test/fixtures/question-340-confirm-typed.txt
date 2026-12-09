@@ -1,0 +1,20 @@
+ ▐▛███▛█   Claude Code v2.1.340
+▝▜██████▀  Haiku 5.5 · Claude Ultra
+ ▝▝   ▝▝   ~/proj
+
+❯ Ask me two questions.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Snack ✔   Drinks ✔   Submit
+
+  Which drinks?
+    1. [ ] Tea
+           Tea as a drink
+    2. [✔] Coffee
+           Coffee as a drink
+    3. [ ] Water
+           Water as a drink
+  ❯ 4. [✔] Milk please
+       Next
+
+  ↑/↓ to navigate · Enter to confirm · ctrl+g to edit in VS Code · Esc to cancel

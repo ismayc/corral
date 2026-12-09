@@ -2176,7 +2176,9 @@ function questionPanel(s, q) {
   };
   const panel = make('div', 'qpanel');
   const head = make('div', 'qhead');
-  head.append(make('b', '', q.header || 'Claude is asking'), make('button', 'fold'));
+  // A question the hook holds says which of the dialog's questions it is ("2 of 3").
+  const step = q.step && q.step[1] > 1 && !q.review ? ` (${q.step[0]} of ${q.step[1]})` : '';
+  head.append(make('b', '', `${q.header || 'Claude is asking'}${step}`), make('button', 'fold'));
   panel.append(head, make('pre', 'qtext', q.text));
   const answers = make('div', 'answers');
   const answer = async (choice, said, text) => {
@@ -2195,7 +2197,9 @@ function questionPanel(s, q) {
   };
   q.options.forEach((o, i) => {
     if (o.free) {
-      if (q.multi) return; // typed answers on a multi-select go in the terminal (the hint below)
+      // Typed answers on a multi-select go in the terminal (the hint below), unless Corral's hook holds the
+      // question (q.hook), which takes them as data.
+      if (q.multi && !q.hook) return;
       const mine = make('div', 'mine');
       const input = make('input');
       input.type = 'text';
@@ -2232,7 +2236,7 @@ function questionPanel(s, q) {
   }
   answers.append(row);
   panel.append(answers);
-  if (q.multi && q.options.some((o) => o.free)) panel.append(make('div', 'hint', 'To add an answer of your own here, show the terminal and type it there.'));
+  if (q.multi && !q.hook && q.options.some((o) => o.free)) panel.append(make('div', 'hint', 'To add an answer of your own here, show the terminal and type it there.'));
   return panel;
 }
 

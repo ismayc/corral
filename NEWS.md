@@ -3,6 +3,30 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Questions answered through Corral's hook, as the Claude app does.**
+  Corral used to read each question off the terminal screen and answer it
+  with keys, and every redraw in a new Claude Code broke that, so a question
+  could lock a window until it was answered in the Claude app. Now the hook
+  that Corral gives its windows holds each question and hands it to the
+  pages as data. The phone and the Mac page answer it one question at a
+  time, and the hook sends all the answers at once. The terminal and the
+  Claude app can still answer, and the first answer counts. Words of your
+  own now work on a question that takes several answers, and a dialog of
+  several questions says "Question 2 of 3". A window gets this the next
+  time Claude starts or resumes in it.
+- **A message waits while Claude asks.** Words typed into an open question
+  become its "Type something else" answer. The phone's message box now
+  keeps a message while a question is open, and says to answer or cancel
+  the question first.
+- **Claude Code 2.1.340's "Enter to confirm".** A multi-select question
+  with the cursor on Next, or with your own words typed in, has a new
+  footer, and Corral read no question there.
+- **Each answer is logged.** `server.log` gets one line per answer: the
+  window, the answer's number (never the words), where it came from, and
+  the result.
+
 ## 0.8.1 (December 7, 2026)
 
 - **Questions and permission prompts from Claude Code 2.1.339.** That

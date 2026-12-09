@@ -502,3 +502,15 @@ test('questionPrompt reads the review step of Claude Code 2.1.339, which has a f
   assert.equal(plain.review, false);
   assert.equal(plain.text, 'Send it?');
 });
+
+// Claude Code 2.1.340 (December 8, 2026) footer on a multi-select question with the cursor on Next, or with words
+// of your own typed in: "Enter to confirm". The screens are shaped on real ones from a scratch session that day.
+test('questionPrompt reads a 2.1.340 multi-select question whose footer says Enter to confirm', () => {
+  const { srv } = setup();
+  const next = srv.questionPrompt('x', lines('340-confirm-next'));
+  assert.equal(next.text, 'Which drinks?');
+  assert.equal(next.multi, true);
+  assert.deepEqual(next.options.map((o) => [o.label, o.checked]), [['Tea', false], ['Coffee', true], ['Water', false], ['Type something else', false]]);
+  const typed = srv.questionPrompt('x', lines('340-confirm-typed'));
+  assert.deepEqual(typed.options.map((o) => o.label), ['Tea', 'Coffee', 'Water', 'Milk please']);
+});
