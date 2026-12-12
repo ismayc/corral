@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.14.0 (December 12, 2026)
 
 - **Compaction and the running step show on the phone,** as on Remote
   Control. While Claude works, Chat shows Claude Code's own step and timer
