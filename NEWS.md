@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.12.0 (December 12, 2026)
 
 - **File paths complete on the phone after `@`,** as in Claude Code. An `@`
   at the start of a word lists the files and folders in the folder Claude
