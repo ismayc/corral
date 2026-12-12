@@ -3,6 +3,17 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **File paths complete on the phone after `@`,** as in Claude Code. An `@`
+  at the start of a word lists the files and folders in the folder Claude
+  runs in, the best matches for what follows it first: a name that starts
+  with it, then a name that holds it, then the path, then a path with its
+  letters in order. In a git repo the list is what git tracks plus untracked
+  files it does not ignore. A tap on a file puts its path in place of the
+  word; a tap on a folder lists what is in it. A path with a space goes in
+  quotes (`@"my notes.md"`), which Claude Code reads.
+
 ## 0.11.0 (December 9, 2026)
 
 - **Fold a group on the phone.** A tap on a group's header (TO-DO, Waiting

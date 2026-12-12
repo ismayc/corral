@@ -1149,7 +1149,41 @@ async function showSlash() {
   box.hidden = !hits.length;
   box.scrollTop = 0;
 }
-msg.addEventListener('input', showSlash);
+
+// Files: an "@" at the start of a word lists the files and folders Claude can name from the window's folder, the
+// best matches for what follows it, chosen on the Mac. A tap on a file puts its path in place of the word, with a
+// space; a tap on a folder puts in the folder and lists what is in it. A path with a space goes in quotes, as
+// Claude Code writes it. A list that comes back after the word or the window changed is dropped.
+const atWord = () => msg.value.slice(0, msg.selectionEnd).match(/(?:^|\s)@([^\s@"]*)$/)?.[1];
+let atAsked = 0;
+async function showAt() {
+  const box = $('#slash');
+  const q = atWord();
+  if (q === undefined || !current) { box.hidden = true; return; }
+  const id = current.info.id;
+  const ask = ++atAsked;
+  let paths;
+  try { paths = (await api(`/api/sessions/${encodeURIComponent(id)}/paths?q=${encodeURIComponent(q)}`)).paths; } catch { paths = []; }
+  if (ask !== atAsked || atWord() !== q || current?.info.id !== id) return;
+  box.replaceChildren(...paths.map((p) => h('button', {
+    type: 'button',
+    onpointerdown: (e) => e.preventDefault(),
+    onclick: () => {
+      const end = msg.selectionEnd;
+      const start = end - q.length - 1;
+      const dir = p.endsWith('/');
+      const after = msg.value.slice(end);
+      const name = `@${/\s/.test(p) ? `"${p}"` : p}`;
+      msg.value = msg.value.slice(0, start) + name + (dir || /^\s/.test(after) ? '' : ' ') + after;
+      msg.selectionStart = msg.selectionEnd = start + name.length + (dir ? 0 : 1); // after the space
+      grow(); msg.focus();
+      if (dir) showAt(); else box.hidden = true;
+    },
+  }, h('b', {}, `@${p}`))));
+  box.hidden = !paths.length;
+  box.scrollTop = 0;
+}
+msg.addEventListener('input', () => (/^\/\S*$/.test(msg.value) ? showSlash() : showAt()));
 
 // ---- Conversation: the view a window running Claude opens in ----
 // Your prompts and Claude's replies, read from Claude Code's transcript every few seconds, with its status lines

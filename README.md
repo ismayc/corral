@@ -488,6 +488,11 @@ network between your own devices.
   so every phone and iPad shows the same chips.
 - **Type or dictate.** The message box at the bottom works with the
   keyboard's microphone. A message with several lines goes in as one.
+- **Complete commands and files.** A `/` at the start of the box lists the
+  window's skills and commands. An `@` at the start of a word lists the files
+  and folders in the folder Claude runs in (what git tracks plus untracked
+  files it does not ignore), best matches first. A tap on a file puts in its
+  path; a tap on a folder lists what is in it.
 - **Send a photo.** The camera button next to the message box opens the
   phone's photo picker. The photo goes to the Mac (scaled to 2048 pixels on its long side), and
   its path is pasted into Claude Code, which shows it as `[Image #1]`. Type

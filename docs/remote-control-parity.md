@@ -50,7 +50,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Voice (mic button, seen) | Done | Dictation in the message box |
 | Attach a photo, with or without a caption | Done | Camera button |
 | Attach any other file, sent as an `@` reference | Done | The camera button also offers Choose Files; the file keeps its name and is pasted as `@path` |
-| `@` autocompletes local file paths | Gap | Slash commands complete; files do not |
+| `@` autocompletes local file paths | Done | An `@` word lists the window folder's files and folders (git's list in a repo), best matches first |
 | Fork the session from the menu or from an earlier message (needs 2.1.277) | Gap | None |
 | Rewind to a message (documented for cloud sessions) | N/A | Unconfirmed for Remote Control |
 | `/model`, `/effort`, `/rename`, `/fast`, `/color` with a value | Done | Typed in the message box |

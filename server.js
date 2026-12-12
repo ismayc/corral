@@ -2652,6 +2652,68 @@ function markdownFiles(root, listMax = MD_LIST_MAX, walkMax = MD_WALK_MAX) {
   return { files, truncated };
 }
 
+// The files and folders a window's Claude can name with "@", for the phone's autocomplete, relative to the
+// folder Claude runs in, as Claude Code resolves them. In a git repo it is what git tracks plus untracked files
+// it does not ignore (as Claude Code's own list); elsewhere a walk that skips hidden and TREE_SKIP folders.
+// Folders come from the files' paths and end in "/". Kept PATHS_TTL per folder, as each keystroke asks.
+const PATHS_MAX = 20000;
+const PATHS_TTL = 30 * 1000;
+const pathCache = new Map();
+async function pathList(cwd, now = Date.now()) {
+  const hit = pathCache.get(cwd);
+  if (hit && now - hit.at < PATHS_TTL) return hit.list;
+  const out = await git(cwd, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+  const files = out === null ? walkFiles(cwd) : out.split('\0').filter(Boolean).slice(0, PATHS_MAX);
+  const all = new Set();
+  for (const f of files) {
+    const parts = f.split('/');
+    for (let i = 1; i < parts.length; i++) all.add(`${parts.slice(0, i).join('/')}/`);
+    all.add(f);
+  }
+  const list = [...all];
+  pathCache.set(cwd, { at: now, list });
+  return list;
+}
+function walkFiles(root, max = PATHS_MAX) {
+  const files = [];
+  const queue = [''];
+  while (queue.length && files.length < max) {
+    const dir = queue.shift();
+    let dirents;
+    try { dirents = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch { continue; }
+    for (const d of dirents) {
+      if (TREE_SKIP.has(d.name) || d.name.startsWith('.')) continue;
+      const rel = dir ? `${dir}/${d.name}` : d.name;
+      if (d.isDirectory()) queue.push(rel);
+      else if (d.isFile()) { files.push(rel); if (files.length >= max) break; }
+    }
+  }
+  return files;
+}
+// The best PATHS_SHOWN matches for what follows "@": a name that starts with it, then a name that holds it,
+// then a path that holds it, then a path with its letters in order; shorter paths first within each. Text with
+// a "/" matches against the whole path. Nothing typed lists the top level, folders first.
+const PATHS_SHOWN = 40;
+function matchPaths(list, typed, max = PATHS_SHOWN) {
+  const q = typed.toLowerCase();
+  const byLength = (a, b) => a.length - b.length || a.localeCompare(b);
+  if (!q) {
+    const top = list.filter((p) => !p.slice(0, -1).includes('/'));
+    return top.sort((a, b) => b.endsWith('/') - a.endsWith('/') || a.localeCompare(b)).slice(0, max);
+  }
+  const inOrder = (p) => { let i = 0; for (const ch of p) if (ch === q[i]) i++; return i === q.length; };
+  const rank = (p) => {
+    const lp = p.toLowerCase();
+    const name = q.includes('/') ? lp : lp.replace(/\/$/, '').split('/').pop();
+    if (name.startsWith(q)) return 0;
+    if (name.includes(q)) return 1;
+    if (lp.includes(q)) return 2;
+    return inOrder(lp) ? 3 : -1;
+  };
+  return list.map((p) => [rank(p), p]).filter(([r]) => r >= 0)
+    .sort((a, b) => a[0] - b[0] || byLength(a[1], b[1])).slice(0, max).map(([, p]) => p);
+}
+
 const appName = (p) => (p === 'system' ? 'its macOS default app' : p === 'finder' ? 'Finder' : p === 'corral' ? 'Corral' : path.basename(p, '.app'));
 
 // The viewer: a markdown file shown in a Corral page of its own (/view), as text or drawn. It is the one
@@ -3027,7 +3089,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|paths|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -3129,6 +3191,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (act[2] === 'commands' && req.method === 'GET') {
       return send(res, 200, { commands: slashCommands(windowClaude(s)?.cwd || s.cwd) });
+    }
+    if (act[2] === 'paths' && req.method === 'GET') {
+      const list = await pathList(windowClaude(s)?.cwd || s.cwd);
+      return send(res, 200, { paths: matchPaths(list, (url.searchParams.get('q') || '').slice(0, 200)) });
     }
     if (act[2] === 'queue' && req.method === 'GET') return send(res, 200, { items: queue.list(s.id) });
     // {text} adds a prompt to the end, {remove: id} takes one out, {clear: true} empties the queue.
@@ -3341,7 +3407,7 @@ module.exports = {
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
-  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, git, windowChanges, saveUpload, loadPush, savePush,
+  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
