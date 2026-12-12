@@ -65,6 +65,11 @@ test('a working card says how long Claude has been at it', async () => {
   assert.equal(pill('future'), 'Working · just started');
 });
 
+test('a card says Compacting while Claude Code compacts, without the time of the whole turn', async () => {
+  const p = await phone([win('c', { claude: claude('busy', { since: Date.now() - 12 * MIN, compacting: true }) })]);
+  assert.equal(p.card('c').querySelector('.pill').textContent, 'Compacting');
+});
+
 test('tags show Stop on a working window, its mode, and Muted', async () => {
   const p = await phone([
     win('busy', { claude: claude('busy', { mode: 'auto' }) }),

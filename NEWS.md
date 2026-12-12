@@ -3,6 +3,18 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Compaction and the running step show on the phone,** as on Remote
+  Control. While Claude works, Chat shows Claude Code's own step and timer
+  in place of "Claude is working…", for example "Compacting conversation…
+  6s · ↓ 932 tokens" or "Puzzling… 22m 22s · ↓ 122.3k tokens". While a
+  compact runs, the window's card says **Compacting** (not "Working" with
+  the time of the whole turn), and the Mac page's dot says "Claude is
+  compacting the conversation." Claude Code's session file says only
+  "busy" during a compact, so Corral reads the step line off the screen.
+  Open windows get this with no restart.
+
 ## 0.13.0 (December 12, 2026)
 
 - **Fork a conversation from the phone,** as on Remote Control. **Fork

@@ -134,6 +134,9 @@ test('each window is colored by what it is doing: working, your turn, or cut off
   p.set('a', { claude: { status: 'busy' } });
   await p.poll();
   assert.deepEqual(seen(), ['working', 'dot working', 'Claude is working.']);
+  p.set('a', { claude: { status: 'busy', compacting: true } });
+  await p.poll();
+  assert.deepEqual(seen(), ['working', 'dot working', 'Claude is compacting the conversation.']);
   p.set('a', { claude: { status: 'idle' } });
   await p.poll();
   assert.deepEqual(seen(), ['idle', 'dot idle', 'Your turn: Claude finished.']);

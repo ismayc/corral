@@ -29,12 +29,12 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Each Claude message its own paragraph, in order (seen) | Partial | Messages of a turn join in one bubble, blank line between |
 | Folded tool rows between messages: "Ran 5 commands ›", "Read re3.png ›", "Ran 3 commands, read and edited +15 ›" (seen) | Done | "Ran 10 commands, read 2 files ›" opens to one row per call; no line counts for edits |
 | Expand a tool call to see its input and result ([Share sessions](https://code.claude.com/docs/en/share-sessions.md)) | Done | A tapped row opens a sheet with the input and the result, read on request |
-| Running step with a timer, "Taking a new scre… 5m 12s" (seen) | Partial | "Claude is working…" plus Claude Code's status lines from the screen |
+| Running step with a timer, "Taking a new scre… 5m 12s" (seen) | Done | Claude Code's step line from the screen, "Puzzling… 22m 22s · ↓ 122.3k tokens", plus its status lines |
 | Each image Claude reads, inline under its Read row (seen) | Done | 2a245af |
 | Images Claude sends with SendUserFile (seen in this session) | Done | 3908153 |
 | Pinch to zoom an image (seen) | Done | 5782deb, unverified on an iPhone |
 | "Image couldn't be processed" for a failed image (seen) | Done | "This image could not be shown." |
-| Compaction progress, then where it compacted ([Remote Control](https://code.claude.com/docs/en/remote-control.md)) | Partial | A note after the fact: "Earlier messages were summarized" |
+| Compaction progress, then where it compacted ([Remote Control](https://code.claude.com/docs/en/remote-control.md)) | Done | "Compacting conversation… 6s · ↓ 932 tokens" in Chat and Compacting on the card while it runs, then the note "Earlier messages were summarized" |
 | `/clear` resets the conversation on the device | Done | Parked windows (/clear) |
 | Text output of `/context`, `/usage`, `/recap`, and others shown in the conversation | Done | Sent from Chat, a Command output sheet shows what the window draws (the transcript never has it) |
 | Subagents and workflows listed, and stopping one stops it on the machine | Done | Chat shows "N agents in the background ›"; Stop selects the row on the Mac and presses x (checked live on 2.1.337); workflows not seen yet |

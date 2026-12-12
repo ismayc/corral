@@ -79,6 +79,8 @@ function statusOf(w) {
     const text = { 'permission prompt': 'Needs permission', 'sandbox request': 'Needs permission', 'input needed': 'Has a question' }[w.claude.waitingFor] || 'Waiting on a prompt';
     return { cls: 'need', text, rank: 0 };
   }
+  // Compacting: Claude Code is summarizing the conversation (the server reads it off the screen).
+  if (w.claude.status === 'busy' && w.claude.compacting) return { cls: 'busy', text: 'Compacting', rank: 1 };
   if (w.claude.status === 'busy') return { cls: 'busy', text: 'Working', rank: 1 };
   // Auto-compacted: idle after Claude Code compacted the conversation on its own, with nothing typed since.
   // Parked: idle after /clear, with nothing typed since. Both get their own groups, last.
@@ -706,7 +708,7 @@ function renderList() {
       onclick: (e) => { if (!longPressed(e)) openTerm(w); },
       onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openTerm(w); } },
       h('div', { class: 'top' }, h('span', { class: 'name' }, w.label),
-        h('span', { class: `pill ${st.cls}` }, busy && w.claude.since ? `${st.text} · ${took(w.claude.since)}` : st.text),
+        h('span', { class: `pill ${st.cls}` }, busy && w.claude.since && !w.claude.compacting ? `${st.text} · ${took(w.claude.since)}` : st.text),
         h('button', { class: 'more', 'aria-label': `More for ${w.label}`, onclick: (e) => { stop(e); windowMenu(w); } }, '⋯')),
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
       isBrief(w) ? null : sentLine(w),
@@ -1536,7 +1538,8 @@ function chatItems(r, id) {
     const forkable = it.who === 'you' && it.uuid;
     els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}`, onclick: forkable ? () => forkSheet(id, it) : null }, it.who === 'claude' ? markdown(it.text) : it.text));
   }
-  if (r.claude === 'busy') els.push(h('div', { class: 'working' }, 'Claude is working…'));
+  // Claude Code's own step and timer, as its screen shows them ("Compacting conversation… 6s · ↓ 932 tokens").
+  if (r.claude === 'busy') els.push(h('div', { class: 'working' }, r.step ? [r.step.text, r.step.detail].filter(Boolean).join(' ') : 'Claude is working…'));
   return els;
 }
 

@@ -186,7 +186,7 @@ test('conversation lists what you typed, what Claude wrote, and its tool calls f
     assistant([text('Switched.')], { timestamp: 't6' }),
   ]);
   assert.deepEqual(c.srv.conversation(s), {
-    status: 200, cut: false, claude: 'idle', statusLines: [], agents: [],
+    status: 200, cut: false, claude: 'idle', statusLines: [], step: null, agents: [],
     items: [
       { who: 'you', text: 'hello', at: 't1' },
       { who: 'claude', text: 'Hi!', at: 't2' },
@@ -279,6 +279,30 @@ test('screenStatus returns the lines under the input box, or none without one', 
   assert.deepEqual(srv.screenStatus([rule, '  main* · Opus 5.5', '  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage', '  ⏺ main', '  ◯ general-purpose · catch · opus · 18% · Build it']),
     ['  main* · Opus 5.5', '  ⏵⏵ auto mode on · 1 shell · ← 1 agent · ↓ to manage']);
   assert.deepEqual(srv.screenStatus([rule, ...Array.from({ length: 12 }, (_, i) => `line ${i}`)]).length, 8);
+});
+
+test('screenSpinner reads the step and timer Claude Code shows while it works', () => {
+  const { srv } = setup();
+  const rule = '─'.repeat(40);
+  const at = (line) => srv.screenSpinner(['● Working on it.', line, rule, '❯ ', rule, '  ⏵⏵ auto mode on']);
+  assert.deepEqual(at('✳ Compacting conversation… (6s · ↓ 932 tokens)'), { text: 'Compacting conversation…', detail: '6s · ↓ 932 tokens' });
+  assert.deepEqual(at('✢ Julienning… (2m 29s · ↓ 5.5k tokens · thought for 8s)'), { text: 'Julienning…', detail: '2m 29s · ↓ 5.5k tokens · thought for 8s' });
+  assert.deepEqual(at('✻ Thinking… (12s · esc to interrupt)'), { text: 'Thinking…', detail: '12s' });
+  assert.deepEqual(at('· Compacting conversation…'), { text: 'Compacting conversation…', detail: '' });
+  // A finished turn's line, an indented reply line, and no line at all are not steps.
+  assert.equal(at('✻ Crunched for 12s · done 3:46 PM'), null);
+  assert.equal(at('  ✻ Thinking… (12s)'), null);
+  assert.equal(srv.screenSpinner([]), null);
+});
+
+test('conversation carries the step only while Claude is busy', () => {
+  const { c, s, sessionId } = withClaude();
+  c.transcript(sessionId, [user('hi')]);
+  const rule = '─'.repeat(40);
+  c.screen(s, ['✳ Compacting conversation… (6s)', rule, '❯ ', rule].join('\n'));
+  assert.equal(c.srv.conversation(s).step, null);
+  c.claude(s, { sessionId, status: 'busy' });
+  assert.deepEqual(c.srv.conversation(s).step, { text: 'Compacting conversation…', detail: '6s' });
 });
 
 test('conversation carries Claude\'s status and the status lines from the screen', () => {

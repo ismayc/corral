@@ -59,6 +59,22 @@ test('a Claude window opens on the conversation, with a time over each of your p
   assert.equal(p.text('#statusline'), '✻ Thinking… (12s)\n  esc to interrupt');
 });
 
+test('while Claude works, Chat shows its step and timer from the screen in place of "Claude is working…"', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [], claude: 'busy', statusLines: [],
+    step: { text: 'Compacting conversation…', detail: '6s · ↓ 932 tokens' } } } });
+  await p.openWin('a');
+  await settle();
+  assert.deepEqual(bubbles(p).at(-1), ['working', 'Compacting conversation… 6s · ↓ 932 tokens']);
+});
+
+test('a step with no timer shows only its words', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [], claude: 'busy', statusLines: [],
+    step: { text: 'Thinking…', detail: '' } } } });
+  await p.openWin('a');
+  await settle();
+  assert.deepEqual(bubbles(p).at(-1), ['working', 'Thinking…']);
+});
+
 test('an empty conversation says nothing has been typed yet and shows no status lines', async () => {
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [], claude: 'idle', statusLines: [] } } });
   await p.openWin('a');

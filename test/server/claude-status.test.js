@@ -158,9 +158,24 @@ test('overview reports the Claude status, mode, and since-time of a window', () 
   c.claude(s, { status: 'busy' });
   c.screen(s, 'output\n\n  ⏸ plan mode on\n');
   const [row] = c.srv.overview();
-  assert.deepEqual(row.claude, { status: 'busy', waitingFor: null, since: 1791390000000, mode: 'plan', cleared: false, compacted: false, lastPrompt: null, lastPromptAt: null, wrapped: null, usage: null, model: null, summary: null, notes: { stopped: null, failed: null, ask: null } });
+  assert.deepEqual(row.claude, { status: 'busy', waitingFor: null, since: 1791390000000, mode: 'plan', cleared: false, compacted: false, lastPrompt: null, lastPromptAt: null, wrapped: null, usage: null, model: null, compacting: false, summary: null, notes: { stopped: null, failed: null, ask: null } });
   assert.equal(row.askKey, null);
   assert.equal(row.prompt, null);
+});
+
+test('overview marks a compact in progress from the step on the screen, only while Claude is busy', () => {
+  const c = setup();
+  const s = c.open('a');
+  c.claude(s, { status: 'busy' });
+  const rule = '─'.repeat(40);
+  c.screen(s, ['● Done.', '✳ Compacting conversation… (6s · ↓ 932 tokens)', rule, '❯ ', rule].join('\n'));
+  assert.equal(c.srv.overview()[0].claude.compacting, true);
+  assert.equal(c.srv.overview({ screens: false })[0].claude.compacting, false);
+  c.screen(s, ['✢ Puzzling… (22m 22s · ↓ 122.3k tokens)', rule, '❯ ', rule].join('\n'));
+  assert.equal(c.srv.overview()[0].claude.compacting, false);
+  c.screen(s, ['✳ Compacting conversation… (6s)', rule, '❯ ', rule].join('\n'));
+  c.claude(s, { status: 'idle' });
+  assert.equal(c.srv.overview()[0].claude.compacting, false);
 });
 
 test('overview marks a window whose last typed command was /clear, except when screens is false', () => {

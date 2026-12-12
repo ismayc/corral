@@ -705,6 +705,8 @@ function overview({ screens = true } = {}) {
         wrapped: claude.status === 'idle' && !rest && isWrapUp(sent?.text) ? wrapState(claude.cwd || s.cwd) : null,
         usage: screens ? windowUsage(claude) : null,
         model: screens ? modelOf(claude.sessionId) : null,
+        // A compact in progress: the session file says only "busy", so the step line on the screen tells.
+        compacting: Boolean(screen) && claude.status === 'busy' && /^Compacting\b/.test(screenSpinner(screen)?.text || ''),
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
@@ -906,6 +908,22 @@ function screenOutput(s, cmd) {
 function screenStatus(lines) {
   const rule = lines.findLastIndex((l) => /^\s*─{20,}\s*$/.test(l));
   return rule < 0 ? [] : lines.slice(rule + 1).filter((l) => l.trim() && !AGENT_ROW.test(l)).slice(0, 8);
+}
+
+// The step Claude Code shows above the input box while it works, with its timer: { text, detail }, or null.
+// Seen in 2.1.346 on December 12, 2026: "✢ Puzzling… (22m 22s · ↓ 122.3k tokens)", "✢ Julienning… (2m 29s ·
+// ↓ 5.5k tokens · thought for 8s)", and through a compact "✳ Compacting conversation… (6s · ↓ 932 tokens)".
+// The glyph turns through · ✢ ✳ ✶ ✻ ✽. The session file says only "busy" while a compact runs, so this line is
+// how the pages tell a compact from other work. A finished turn's line ("✻ Crunched for 12s") has no "…".
+const SPINNER = /^[·✢✳✶✻✽*] ([A-Z][^()…]{0,80}…)(?: \(([^)]*)\))?\s*$/;
+function screenSpinner(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = SPINNER.exec(lines[i]);
+    if (!m) continue;
+    const detail = (m[2] || '').split(' · ').filter((x) => x && !/^esc to interrupt$/i.test(x)).join(' · ');
+    return { text: m[1], detail };
+  }
+  return null;
 }
 
 // Keys a card can send to a window without opening it. A fixed list; the page never names a key.
@@ -1156,6 +1174,8 @@ function conversation(s) {
   return {
     status: 200, items: items.slice(-CHAT_ITEMS), cut: items.length > CHAT_ITEMS || (file ? fs.statSync(file).size > MAX : false),
     claude: c.status, statusLines: screen ? screenStatus(screen) : [],
+    // What Claude is doing now, with its timer, while it works (a compact included).
+    step: screen && c.status === 'busy' ? screenSpinner(screen) : null,
     agents: screen ? screenAgents(screen).filter((a) => a.text !== 'main').map((a) => a.text) : [],
   };
 }
@@ -3501,7 +3521,7 @@ module.exports = {
   detectTailnet, requestAccess, refusalReason, refusalPage, legacyTmuxInUse, cleanEnv, tmux, scrubTmuxEnv, shq, programFor, startCommand,
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
-  writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
+  writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
