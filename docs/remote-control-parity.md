@@ -94,7 +94,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 |---|---|---|
 | Environment panel: Remote Control, repo, branch (seen) | Partial | Header shows the folder; Changes shows repo and branch |
 | Context meter with percent (seen, 80%) | Done | Context percent in the status line |
-| Changes card with line counts (+103 −2, seen) | Partial | Changes lists files and the diff; no count on the window |
+| Changes card with line counts (+103 −2, seen) | Done | A "+103 −2" chip under the message box opens Changes, which counts each file |
 | Diff with line comments and "Compare against" (cloud sessions) | Gap | Read-only diff of uncommitted work |
 | Create PR from the Changes card (seen) and auto-fix a PR | Gap | None |
 | Usage limit banner with the reset time (seen) | Done | Limit warnings and the plan limits strip |

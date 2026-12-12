@@ -389,7 +389,7 @@ test('GET /api/sessions/:id/changes reports the project\'s repository', () => wi
 }, async (c, req) => {
   const s = c.open('a');
   const r = await req('GET', `/api/sessions/${s.id}/changes`);
-  assert.deepEqual([r.status, r.json], [200, { repo: 'myrepo', root: '/work/myrepo', branch: 'feature', files: [{ code: ' M', path: 'a.js' }], diff: 'DIFF', truncated: false }]);
+  assert.deepEqual([r.status, r.json], [200, { repo: 'myrepo', root: '/work/myrepo', branch: 'feature', files: [{ code: ' M', path: 'a.js', add: null, del: null }], added: 0, deleted: 0, diff: 'DIFF', truncated: false }]);
 }));
 
 test('GET /api/sessions/:id/changes says when the folder is not in a repository', () => withServer({}, async (c, req) => {

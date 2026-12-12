@@ -1947,16 +1947,63 @@ function git(cwd, args) {
       (err, out) => resolve(err ? null : out));
   });
 }
-async function windowChanges(s) {
+// Lines added and deleted per file, from `git diff HEAD --numstat -z` ("3\t1\tpath\0", or for a rename
+// "3\t1\t\0old\0new\0"; a binary file has "-" for both). Keyed by the path the file has now.
+function numstat(out) {
+  const counts = new Map();
+  const parts = (out || '').split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const m = parts[i].match(/^(\d+|-)\t(\d+|-)\t(.*)$/s);
+    if (!m) continue;
+    let name = m[3];
+    if (!name) { name = parts[i + 2]; i += 2; } // a rename: the old path, then the new one
+    counts.set(name, m[1] === '-' ? null : { add: Number(m[1]), del: Number(m[2]) });
+  }
+  return counts;
+}
+// The lines of a new file git does not track yet, all of them added; null for a binary or one over 1 MB.
+const COUNT_MAX = 1024 * 1024;
+function newFileLines(file) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size > COUNT_MAX) return null;
+    const body = fs.readFileSync(file);
+    if (body.includes(0)) return null;
+    let n = 0;
+    for (const b of body) if (b === 10) n++;
+    return n + (body.length && body[body.length - 1] !== 10 ? 1 : 0);
+  } catch { return null; }
+}
+// Each file's counts, and the totals over the files that have them (as Remote Control's "+103 −2").
+function countChanges(top, files, numstatOut) {
+  const counts = numstat(numstatOut);
+  let added = 0;
+  let deleted = 0;
+  for (const f of files) {
+    const name = f.path.includes(' -> ') ? f.path.split(' -> ')[1] : f.path;
+    const lines = f.code === '??' ? newFileLines(path.join(top, name)) : null;
+    const c = f.code === '??' ? lines !== null && { add: lines, del: 0 } : counts.get(name);
+    f.add = c ? c.add : null;
+    f.del = c ? c.del : null;
+    added += f.add || 0;
+    deleted += f.del || 0;
+  }
+  return { added, deleted };
+}
+
+async function windowChanges(s, { countsOnly = false } = {}) {
   const cwd = windowClaude(s)?.cwd || s.cwd;
   const top = (await git(cwd, ['rev-parse', '--show-toplevel']))?.trim();
   if (!top) return { status: 200, repo: null, cwd };
-  const [branch, status, diff] = await Promise.all([
+  const [branch, status, stat, diff] = await Promise.all([
     git(top, ['branch', '--show-current']),
     git(top, ['status', '--porcelain=v1', '-uall']),
-    git(top, ['diff', 'HEAD', '--no-color', '--no-ext-diff', '-M']),
+    git(top, ['diff', 'HEAD', '--numstat', '-z', '--no-ext-diff', '-M']),
+    countsOnly ? '' : git(top, ['diff', 'HEAD', '--no-color', '--no-ext-diff', '-M']),
   ]);
   const files = (status || '').split('\n').filter(Boolean).slice(0, 500).map((l) => ({ code: l.slice(0, 2), path: l.slice(3) }));
+  const totals = countChanges(top, files, stat);
+  if (countsOnly) return { status: 200, repo: path.basename(top), files: files.length, ...totals };
   // New files are not in `git diff`; show the start of each small text one.
   let extra = '';
   for (const f of files.filter((x) => x.code === '??').slice(0, 20)) {
@@ -1973,7 +2020,7 @@ async function windowChanges(s) {
   let text = (diff || '') + extra;
   const truncated = text.length > DIFF_MAX;
   if (truncated) text = text.slice(0, DIFF_MAX);
-  return { status: 200, repo: path.basename(top), root: top, branch: (branch || '').trim(), files, diff: text, truncated };
+  return { status: 200, repo: path.basename(top), root: top, branch: (branch || '').trim(), files, ...totals, diff: text, truncated };
 }
 
 // Photos and other files from the phone go to Corral's own data folder, not the project, so they never show
@@ -3208,7 +3255,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, markdownFiles(await windowRoot(s)));
     }
     if (act[2] === 'changes' && req.method === 'GET') {
-      const { status, ...r } = await windowChanges(s);
+      const { status, ...r } = await windowChanges(s, { countsOnly: url.searchParams.get('counts') === '1' });
       return send(res, status, r);
     }
     if (act[2] === 'upload' && req.method === 'POST') {
@@ -3407,7 +3454,7 @@ module.exports = {
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
-  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, saveUpload, loadPush, savePush,
+  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,

@@ -101,7 +101,7 @@ test('a menu left open after going back to the list opens nothing', async () => 
   // The ⋯ button itself does nothing once the terminal is closed.
   p.$('#morebtn').click();
   assert.equal(p.sheetTitle(), null);
-  assert.equal(p.api.calls.filter((c) => /\/(history|changes)$/.test(c.path)).length, 0);
+  assert.equal(p.api.calls.filter((c) => /\/(history|changes)$/.test(c.path) && !c.query.counts).length, 0); // the chip's counts are not the menu's
   assert.equal(p.$('#home').hidden, false);
 });
 

@@ -345,13 +345,42 @@ async function cardKey(w, key) {
 // only: the Mac sends /model or /effort, then puts back the defaults for new sessions that Claude Code saves.
 const MODEL_PICKS = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
 const EFFORT_PICKS = ['low', 'medium', 'high', 'xhigh', 'max'];
+// Beside it, the lines not yet committed in the window's project ("+103 −2"), as on Remote Control's Changes
+// card; a tap opens Changes. Read again when the window's Claude changes state (a turn that ends may have
+// edited files) or after COUNTS_EVERY, one read at a time per window. A folder outside git, or with nothing
+// changed, shows no chip.
+const COUNTS_EVERY = 15000;
+const changeCounts = new Map(); // window id -> {at, status, r, pending}
+function wantCounts(w) {
+  const c = changeCounts.get(w.id);
+  const status = w.claude?.status;
+  if (c && (c.pending || (Date.now() - c.at < COUNTS_EVERY && c.status === status))) return;
+  changeCounts.set(w.id, { ...c, pending: true });
+  api(`/api/sessions/${encodeURIComponent(w.id)}/changes?counts=1`).catch(() => c?.r ?? null).then((r) => {
+    changeCounts.set(w.id, { at: Date.now(), status, r });
+    const now = current && windows.find((x) => x.id === current.info.id);
+    if (now?.id === w.id) renderModel(now);
+  });
+}
 function renderModel(w) {
   const bar = $('#modelbar');
+  if (w?.id) wantCounts(w);
   const m = w?.claude?.model;
-  bar.hidden = !m;
-  if (!m) return;
-  const text = m.effort ? `${m.name} · ${m.effort}` : m.name;
-  if (bar.textContent !== text) bar.replaceChildren(h('button', { 'aria-label': `Model and effort: ${text}`, onclick: () => modelSheet(w.id) }, text));
+  const c = w?.id && changeCounts.get(w.id)?.r;
+  const counted = c?.repo && c.files ? c : null;
+  bar.hidden = !m && !counted;
+  const text = m ? (m.effort ? `${m.name} · ${m.effort}` : m.name) : '';
+  const key = `${w?.id}|${text}|${counted ? `${counted.added}-${counted.deleted}-${counted.files}` : ''}`;
+  if (bar.dataset.key === key) return;
+  bar.dataset.key = key;
+  bar.replaceChildren(...[
+    m ? h('button', { class: 'model', 'aria-label': `Model and effort: ${text}`, onclick: () => modelSheet(w.id) }, text) : null,
+    counted ? h('button', {
+      class: 'changes',
+      'aria-label': `Not yet committed: ${counted.added} lines added and ${counted.deleted} deleted in ${counted.files} file${counted.files === 1 ? '' : 's'}`,
+      onclick: showChanges,
+    }, h('span', { class: 'add' }, `+${counted.added}`), ' ', h('span', { class: 'del' }, `−${counted.deleted}`)) : null,
+  ].filter(Boolean));
 }
 function modelSheet(id) {
   const w = windows.find((x) => x.id === id);
@@ -1647,7 +1676,13 @@ async function showChanges() {
   let r;
   try { r = await api(`/api/sessions/${encodeURIComponent(current.info.id)}/changes`); } catch { return list.replaceChildren(h('div', { class: 'note' }, 'Could not read the changes.')); }
   if (!r.repo) { $('#dsub').textContent = home(r.cwd); return list.replaceChildren(h('div', { class: 'note' }, 'This folder is not in a git repository.')); }
-  $('#dsub').textContent = `${r.repo}${r.branch ? ` · ${r.branch}` : ''} · ${r.files.length} file${r.files.length === 1 ? '' : 's'} changed`;
+  const win0 = windows.find((x) => x.id === current?.info.id);
+  if (win0) { // the chip under the message box takes the counts just read
+    changeCounts.set(win0.id, { at: Date.now(), status: win0.claude?.status, r: { repo: r.repo, files: r.files.length, added: r.added, deleted: r.deleted } });
+    renderModel(win0);
+  }
+  const sums = r.files.length ? ` · +${r.added} −${r.deleted}` : '';
+  $('#dsub').textContent = `${r.repo}${r.branch ? ` · ${r.branch}` : ''} · ${r.files.length} file${r.files.length === 1 ? '' : 's'} changed${sums}`;
   if (!r.files.length) return list.replaceChildren(h('div', { class: 'note' }, 'Nothing has changed since the last commit.'));
   const anchors = new Map();
   const lines = [];
@@ -1670,7 +1705,8 @@ async function showChanges() {
   const files = h('div', { class: 'files' }, ...r.files.map((f) => {
     const code = f.code === '??' ? 'new' : CODES[f.code.trim()[0]] || f.code.trim();
     const name = f.path.includes(' -> ') ? f.path.split(' -> ')[1] : f.path;
-    return h('button', { onclick: () => anchors.get(name)?.scrollIntoView({ block: 'start' }) }, h('b', {}, code), h('span', {}, name));
+    const n = f.add == null ? null : h('i', {}, h('span', { class: 'add' }, `+${f.add}`), ' ', h('span', { class: 'del' }, `−${f.del}`));
+    return h('button', { onclick: () => anchors.get(name)?.scrollIntoView({ block: 'start' }) }, h('b', {}, code), h('span', {}, name), n);
   }));
   // After reading the diff, hand the commit to Claude in this window.
   const win = windows.find((x) => x.id === current?.info.id);

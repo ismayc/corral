@@ -5,6 +5,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { mock } = require('node:test');
 const { setup } = require('../helpers/claude');
+const { listen } = require('../helpers/server');
 
 // Runs the real git in a folder (spawnSync is not one of the calls the harness fakes).
 function sh(dir, ...args) {
@@ -62,7 +63,8 @@ test('windowChanges lists changed files and the diff against HEAD', async () => 
   assert.equal(r.root, dir);
   assert.equal(r.branch, 'main');
   assert.equal(r.truncated, false);
-  assert.deepEqual(r.files, [{ code: ' M', path: 'a.txt' }, { code: ' D', path: 'b.txt' }]);
+  assert.deepEqual(r.files, [{ code: ' M', path: 'a.txt', add: 1, del: 0 }, { code: ' D', path: 'b.txt', add: 0, del: 1 }]);
+  assert.deepEqual([r.added, r.deleted], [1, 1]);
   assert.match(r.diff, /diff --git a\/a\.txt b\/a\.txt/);
   assert.match(r.diff, /\+gamma/);
   assert.match(r.diff, /-bee/);
@@ -91,7 +93,7 @@ test('windowChanges uses the folder Claude is working in, and finds the reposito
   const r = await c.srv.windowChanges(s);
   assert.equal(r.repo, 'repo');
   assert.equal(r.root, dir);
-  assert.deepEqual(r.files, [{ code: '??', path: 'sub/x.txt' }]);
+  assert.deepEqual(r.files, [{ code: '??', path: 'sub/x.txt', add: 1, del: 0 }]);
 });
 
 test('windowChanges copes with a repository that has no commits and with a detached HEAD', async () => {
@@ -102,7 +104,7 @@ test('windowChanges copes with a repository that has no commits and with a detac
   fs.writeFileSync(path.join(fresh, 'a.txt'), 'a\n');
   const r = await c.srv.windowChanges(c.open('fresh', fresh));
   assert.equal(r.branch, 'trunk');
-  assert.deepEqual(r.files, [{ code: '??', path: 'a.txt' }]);
+  assert.deepEqual(r.files, [{ code: '??', path: 'a.txt', add: 1, del: 0 }]); // no HEAD: new files still count
   assert.match(r.diff, /^diff --git a\/a\.txt b\/a\.txt\nnew file/);
 
   const dir = makeRepo(c.home, 'second');
@@ -113,9 +115,9 @@ test('windowChanges copes with a repository that has no commits and with a detac
 // A fake git whose answers the test controls, for cases real git cannot make on demand.
 function fakeGit(top, answers) {
   return (args) => {
-    const cmd = args[2] === 'rev-parse' ? 'rev-parse' : args[2] === 'branch' ? 'branch' : args[2] === 'status' ? 'status' : 'diff';
+    const cmd = args[2] === 'rev-parse' ? 'rev-parse' : args[2] === 'branch' ? 'branch' : args[2] === 'status' ? 'status' : args.includes('--numstat') ? 'numstat' : 'diff';
     const a = answers[cmd];
-    const v = typeof a === 'function' ? a(args) : a;
+    const v = typeof a === 'function' ? a(args) : a ?? '';
     if (v instanceof Error) throw v;
     return cmd === 'rev-parse' ? `${top}\n` : v;
   };
@@ -123,9 +125,55 @@ function fakeGit(top, answers) {
 
 test('windowChanges tolerates failing branch, status, and diff commands', async () => {
   const boom = new Error('git failed');
-  const c = setup({ exec: { git: fakeGit('/tmp/proj-x', { branch: boom, status: boom, diff: boom }) } });
+  const c = setup({ exec: { git: fakeGit('/tmp/proj-x', { branch: boom, status: boom, numstat: boom, diff: boom }) } });
   const r = await c.srv.windowChanges(c.open('a'));
-  assert.deepEqual(r, { status: 200, repo: 'proj-x', root: '/tmp/proj-x', branch: '', files: [], diff: '', truncated: false });
+  assert.deepEqual(r, { status: 200, repo: 'proj-x', root: '/tmp/proj-x', branch: '', files: [], added: 0, deleted: 0, diff: '', truncated: false });
+});
+
+test('numstat reads counts, renames, and binary files from git diff --numstat -z', (t) => {
+  const { srv } = setup();
+  const m = srv.numstat('3\t1\ta.txt\0' + '-\t-\tpic.png\0' + '2\t0\t\0old name.txt\0new name.txt\0' + 'junk\0');
+  assert.deepEqual([...m], [['a.txt', { add: 3, del: 1 }], ['pic.png', null], ['new name.txt', { add: 2, del: 0 }]]);
+  assert.deepEqual([...srv.numstat(null)], []);
+});
+
+test('newFileLines counts a new file\'s lines, and gives null for a binary, a big, a missing, or a non-file one', () => {
+  const { srv, home } = setup();
+  const f = (name, body) => { fs.writeFileSync(path.join(home, name), body); return path.join(home, name); };
+  assert.equal(srv.newFileLines(f('a', 'one\ntwo\n')), 2);
+  assert.equal(srv.newFileLines(f('b', 'one\ntwo')), 2);
+  assert.equal(srv.newFileLines(f('c', '')), 0);
+  assert.equal(srv.newFileLines(f('d', Buffer.from([65, 0, 10]))), null);
+  assert.equal(srv.newFileLines(f('e', 'x'.repeat(1024 * 1024 + 1))), null);
+  assert.equal(srv.newFileLines(path.join(home, 'missing')), null);
+  assert.equal(srv.newFileLines(home), null);
+});
+
+test('windowChanges counts a renamed file under its new name, and a binary one as unknown', async () => {
+  const c = setup();
+  const dir = makeRepo(c.home);
+  fs.writeFileSync(path.join(dir, 'pic.bin'), Buffer.from([1, 0, 2]));
+  sh(dir, 'add', '.');
+  sh(dir, 'commit', '-q', '-m', 'bin');
+  sh(dir, 'mv', 'a.txt', 'z.txt');
+  fs.writeFileSync(path.join(dir, 'pic.bin'), Buffer.from([1, 0, 3]));
+  const r = await c.srv.windowChanges(c.open('proj', dir));
+  assert.deepEqual(r.files.map((f) => [f.path, f.add, f.del]), [['pic.bin', null, null], ['a.txt -> z.txt', 0, 0]]);
+  assert.deepEqual([r.added, r.deleted], [0, 0]);
+});
+
+test('GET /api/sessions/:id/changes?counts=1 gives only the totals, with no diff', async () => {
+  const c = setup();
+  const dir = makeRepo(c.home);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'alpha\n');
+  fs.writeFileSync(path.join(dir, 'n.txt'), '1\n2\n3\n');
+  const s = c.open('proj', dir);
+  const h = await listen(c.srv);
+  try {
+    const r = await h.request('GET', `/api/sessions/${s.id}/changes?counts=1`);
+    assert.deepEqual([r.status, r.json], [200, { repo: 'repo', files: 2, added: 3, deleted: 1 }]);
+    assert.equal((await h.request('GET', `/api/sessions/${s.id}/changes`)).json.added, 3);
+  } finally { await h.close(); }
 });
 
 test('windowChanges cuts a diff over 600 KB and flags it', async () => {
@@ -155,7 +203,7 @@ test('windowChanges lists at most 500 files, and previews at most 20 new ones, 2
 test('windowChanges skips a new file that vanished before it was read', async () => {
   const c = setup({ exec: { git: fakeGit('/tmp/p', { branch: 'main', status: '?? ghost.txt', diff: 'D\n' }) } });
   const r = await c.srv.windowChanges(c.open('a'));
-  assert.deepEqual(r.files, [{ code: '??', path: 'ghost.txt' }]);
+  assert.deepEqual(r.files, [{ code: '??', path: 'ghost.txt', add: null, del: null }]);
   assert.equal(r.diff, 'D\n');
 });
 

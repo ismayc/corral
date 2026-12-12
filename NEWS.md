@@ -13,6 +13,13 @@ in `package.json`.
   files it does not ignore. A tap on a file puts its path in place of the
   word; a tap on a folder lists what is in it. A path with a space goes in
   quotes (`@"my notes.md"`), which Claude Code reads.
+- **Line counts for changes,** as on Remote Control's Changes card. A
+  window in a git repo shows the lines not yet committed (`+103 −2`) as a
+  chip under the message box, beside the model, and a tap opens Changes.
+  Changes shows each file's counts and the totals in its header. A new
+  file git does not track yet counts all its lines as added; a binary file
+  counts as neither. The chip is read again when Claude's state changes or
+  after 15 seconds.
 
 ## 0.11.0 (December 9, 2026)
 

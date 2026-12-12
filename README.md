@@ -498,8 +498,10 @@ network between your own devices.
   its path is pasted into Claude Code, which shows it as `[Image #1]`. Type
   your question after it and send.
 - **Check the changes.** **Changes** shows what is not yet committed in the
-  window's project: each changed file, then the diff in color, with new files
-  included. It is read-only; **Ask Claude to commit these** sends "Commit
+  window's project: each changed file with the lines it adds and deletes
+  (`+40 −2`), then the diff in color, with new files included. The window
+  shows the total as a chip under the message box, beside the model, and a
+  tap on it opens Changes. It is read-only; **Ask Claude to commit these** sends "Commit
   these changes." to that window.
 - **Start something new.** Pick Claude Code, its last session, or a shell, then
   a herdr space or another project. The new window also shows up, minimized,
