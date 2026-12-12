@@ -3,6 +3,21 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Fork a conversation from the phone,** as on Remote Control. **Fork
+  this conversation** in a Claude window's ⋯ menu opens a copy of the
+  whole conversation in a new window ("<name> fork"), while the original
+  keeps going. A tap on one of your messages in Chat offers **Fork from
+  before this message**: the copy stops just before it, and the message
+  goes in the new window's box to change and send. The fork runs in the
+  same folder, in a window of its own outside the space, so both windows
+  work on the same files. The Mac refuses while Claude works, as Remote
+  Control does. A whole fork uses Claude Code's `--fork-session`; a fork
+  from a message copies the transcript's lines before that message into a
+  new conversation and resumes it, since Claude Code has no flag for that
+  outside print mode.
+
 ## 0.12.0 (December 12, 2026)
 
 - **File paths complete on the phone after `@`,** as in Claude Code. An `@`

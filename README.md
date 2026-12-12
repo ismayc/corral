@@ -418,6 +418,12 @@ network between your own devices.
   edits, Plan mode, Auto mode, and so on). The **⋯** button opens the window's
   menu: Last reply, Next mode (Shift-Tab), mute its notifications, Rename,
   and Close (after asking).
+- **Fork a conversation.** **Fork this conversation** in a Claude window's
+  ⋯ menu opens a copy of it in a new window in the same folder, while the
+  original keeps going. Tap one of your messages in Chat to fork from just
+  before it instead; that message goes in the new window's box to change
+  and send. Both windows work on the same files. Claude must be waiting
+  for you, not working.
 - **Read the last reply.** Tap a card's summary, or use Last reply in its
   menu, to read what Claude last said, taken from Claude Code's own
   transcript, without opening the window.

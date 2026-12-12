@@ -1298,9 +1298,42 @@ function showAgents() {
 $('#morebtn').onclick = () => {
   if (!current) return;
   const item = (label, fn) => h('button', { onclick: () => { closeSheet(); fn(); } }, label);
+  const w = windows.find((x) => x.id === current.info.id);
   sheet(current.info.label, h('div', { class: 'menu' }, item('Changes not yet committed', showChanges), item('Markdown files', showMdList), item('Scrollback as text', showHistory),
+    w?.claude ? item('Fork this conversation', () => forkSheet(w.id)) : null,
     item(promptsOn ? 'Hide my last prompt' : 'Show my last prompt', () => setPrompts(!promptsOn))));
 };
+
+// Fork, as on Remote Control: a copy of the conversation in a new window, in the same folder, while this one
+// keeps going. From the ⋯ menu, the whole conversation; from a tap on one of your messages in Chat, the
+// conversation up to just before it, and that message goes in the new window's box to change and send. Both
+// windows work on the same files. The Mac refuses while Claude works.
+function forkSheet(id, msgItem) {
+  const w = windows.find((x) => x.id === id);
+  if (!w) return;
+  const what = msgItem
+    ? 'The new window has the conversation up to just before this message, which goes in its message box to change and send.'
+    : 'The new window has the whole conversation so far.';
+  sheet(msgItem ? 'Your message' : 'Fork this conversation',
+    msgItem ? h('p', { class: 'quote' }, msgItem.text) : null,
+    h('p', { class: 'hint' }, `${what} ${w.label} keeps going as it is, and both work on the same files.`),
+    h('div', { class: 'btns' },
+      h('button', { class: 'primary', onclick: () => fork(w, msgItem) }, msgItem ? 'Fork from before this message' : 'Fork'),
+      h('button', { onclick: closeSheet }, 'Cancel')));
+}
+async function fork(w, msgItem) {
+  closeSheet();
+  try {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(w.id)}/fork`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(msgItem ? { at: msgItem.uuid } : {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(j.error || 'Could not fork it.'); return; }
+    toast(`Forked ${w.label}.`);
+    openTerm(j);
+    if (msgItem) { msg.value = msgItem.text; grow(); }
+    refresh();
+  } catch { toast('Could not reach the Mac.'); }
+}
 
 // The last prompt you typed in the window, in a line under the header that stays in place while the window
 // scrolls, in Chat and Terminal alike. A tap lists every prompt in the conversation. Its × or the More menu
@@ -1500,7 +1533,8 @@ function chatItems(r, id) {
     if (it.who === 'file') { els.push(sentCard(it, id)); continue; }
     if (it.who === 'shot') { els.push(shotCard(it, id)); continue; }
     if (it.who === 'tools') { els.push(toolsCard(it, id)); continue; }
-    els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}` }, it.who === 'claude' ? markdown(it.text) : it.text));
+    const forkable = it.who === 'you' && it.uuid;
+    els.push(h('div', { class: `msg ${it.who}${it.who === 'claude' ? ' md' : ''}`, onclick: forkable ? () => forkSheet(id, it) : null }, it.who === 'claude' ? markdown(it.text) : it.text));
   }
   if (r.claude === 'busy') els.push(h('div', { class: 'working' }, 'Claude is working…'));
   return els;

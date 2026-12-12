@@ -51,7 +51,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Attach a photo, with or without a caption | Done | Camera button |
 | Attach any other file, sent as an `@` reference | Done | The camera button also offers Choose Files; the file keeps its name and is pasted as `@path` |
 | `@` autocompletes local file paths | Done | An `@` word lists the window folder's files and folders (git's list in a repo), best matches first |
-| Fork the session from the menu or from an earlier message (needs 2.1.277) | Gap | None |
+| Fork the session from the menu or from an earlier message (needs 2.1.277) | Done | Fork this conversation in the ⋯ menu (`--fork-session`); a tap on your message in Chat forks from before it (a cut copy of the transcript). The fork gets a window of its own in the same folder |
 | Rewind to a message (documented for cloud sessions) | N/A | Unconfirmed for Remote Control |
 | `/model`, `/effort`, `/rename`, `/fast`, `/color` with a value | Done | Typed in the message box |
 | Model and effort shown and chosen under the input ("Opus 5.5 Medium", seen) | Done | "Opus 5.5 · high" under the message box opens a picker; a pick changes that window only, and the defaults for new sessions stay. The effort comes from a file the status line script writes |

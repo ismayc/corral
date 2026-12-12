@@ -1224,10 +1224,10 @@ function conversationItems(lines) {
     const c = { id: String(x.id || ''), name: String(x.name || 'tool'), what: toolWhat(x.name, x.input) };
     if (last?.who === 'tools') last.calls.push(c); else items.push({ who: 'tools', text: '', calls: [c], at });
   };
-  const add = (who, text, at) => {
+  const add = (who, text, at, uuid) => {
     const last = items[items.length - 1];
     if (who === 'claude' && last?.who === 'claude') { last.text += `\n\n${text}`; return; }
-    items.push({ who, text, at });
+    items.push(uuid ? { who, text, at, uuid } : { who, text, at });
   };
   for (const line of lines) {
     if (SHOT_LINE(line)) {
@@ -1244,7 +1244,7 @@ function conversationItems(lines) {
     if (d.type === 'user' && !d.isMeta) {
       if (d.isCompactSummary) { items.push({ who: 'note', text: 'Earlier messages were summarized to save space.', at: d.timestamp }); continue; }
       const t = typedText(content);
-      if (t) add('you', t, d.timestamp);
+      if (t) add('you', t, d.timestamp, typeof d.uuid === 'string' && UUID.test(d.uuid) ? d.uuid : null); // a fork can start before it
     } else if (d.type === 'attachment' && d.attachment?.type === 'queued_command' && d.attachment.origin?.kind === 'human') {
       const t = typedText(d.attachment.prompt);
       if (t) add('you', t, d.timestamp);
@@ -1472,6 +1472,49 @@ function resumeConversation(space, root, id, prompt) {
   if (existing) return { status: 409, error: 'this space already has a window; close it first', existing: publicSession(existing) };
   const s = createSession(root, null, space, null, id, prompt || null);
   return { status: 201, ...publicSession(s) };
+}
+
+// Fork, as Remote Control's: a copy of the window's conversation in a window of its own, in the same folder,
+// outside the space (a space keeps one window; Chester chose this on December 12, 2026), while the original
+// keeps going. Both windows work on the same files. With no message, the whole conversation, through Claude
+// Code's own --fork-session. With `at`, the uuid of one of your prompts, the copy stops just before it, so
+// another message can go there: Claude Code has no flag for that outside print mode (--resume-session-at is
+// ignored there), so Corral writes the transcript's lines before that prompt to a new conversation file, each
+// line's sessionId changed to the new one, and resumes it (tested with Claude Code 2.1.346). Refused while
+// Claude works, as Remote Control refuses.
+const FORK_MAX = 256 * 1024 * 1024;
+function forkWindow(s, at) {
+  const c = windowClaude(s);
+  if (!c) return { status: 409, error: 'Claude Code is not running in this window' };
+  if (c.status === 'busy') return { status: 409, error: 'Claude is working. Fork when it waits for you.' };
+  const file = transcriptFile(c);
+  if (!file) return { status: 409, error: 'There is nothing to fork yet. Send a first message.' };
+  let resume = `${c.sessionId} --fork-session`;
+  if (at !== undefined && at !== null) {
+    if (typeof at !== 'string' || !UUID.test(at)) return { status: 400, error: 'name a message to fork from' };
+    const id = crypto.randomUUID();
+    const r = forkCopy(file, c.sessionId, at, id);
+    if (r.status !== 201) return r;
+    resume = id;
+  }
+  const w = createSession(c.cwd, `${s.label} fork`.slice(0, 60), null, null, resume, null);
+  console.log(`forked ${s.label} into ${w.label}${at ? ', before a message' : ''}`);
+  return { status: 201, ...publicSession(w) };
+}
+function forkCopy(file, oldId, at, newId) {
+  if (fs.statSync(file).size > FORK_MAX) return { status: 413, error: 'This conversation is too long to fork from a message.' };
+  const out = [];
+  let found = false;
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line) continue;
+    let d = null;
+    try { d = JSON.parse(line); } catch {}
+    if (d?.uuid === at && d.type === 'user') { found = true; break; }
+    if (d?.sessionId === oldId) { d.sessionId = newId; out.push(JSON.stringify(d)); } else out.push(line);
+  }
+  if (!found) return { status: 404, error: 'That message is not in this conversation.' };
+  fs.writeFileSync(path.join(path.dirname(file), `${newId}.jsonl`), `${out.join('\n')}\n`, { mode: 0o600 });
+  return { status: 201 };
 }
 
 // The window's scrollback as plain text, for reading and copying on a phone.
@@ -3136,7 +3179,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|paths|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|paths|fork|markdown|queue|park)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -3238,6 +3281,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (act[2] === 'commands' && req.method === 'GET') {
       return send(res, 200, { commands: slashCommands(windowClaude(s)?.cwd || s.cwd) });
+    }
+    if (act[2] === 'fork' && req.method === 'POST') {
+      const body = await readJson(req);
+      if (!body) return send(res, 400, { error: 'bad json' });
+      const { status, ...r } = forkWindow(s, body.at);
+      return send(res, status, r);
     }
     if (act[2] === 'paths' && req.method === 'GET') {
       const list = await pathList(windowClaude(s)?.cwd || s.cwd);
@@ -3454,7 +3503,7 @@ module.exports = {
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
-  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, saveUpload, loadPush, savePush,
+  permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
