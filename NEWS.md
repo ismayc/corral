@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.13.0 (December 12, 2026)
 
 - **Fork a conversation from the phone,** as on Remote Control. **Fork
   this conversation** in a Claude window's ⋯ menu opens a copy of the
