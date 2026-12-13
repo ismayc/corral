@@ -63,7 +63,21 @@ test('a pick the Mac refuses says so', async () => {
   p.$('#modelbar button').click();
   p.button('Fable').click();
   await settle();
+  assert.equal(p.toast(), 'Could not change that: wait until Claude is idle.');
+});
+
+test('a refusal with no reason, or no answer from the Mac, says so', async () => {
+  const p = await phone([withModel({ name: 'Opus 5.5', effort: 'low' })], { routes: { 'POST /api/sessions/a/model': { __reply: true, status: 500, body: 'oops' } } });
+  await p.openWin('a');
+  p.$('#modelbar button').click();
+  p.button('Fable').click();
+  await settle();
   assert.equal(p.toast(), 'Could not change that.');
+  p.api.routes['POST /api/sessions/a/model'] = () => { throw new TypeError('Load failed'); };
+  p.$('#modelbar button').click();
+  p.button('Haiku').click();
+  await settle();
+  assert.equal(p.toast(), 'Could not reach the Mac.');
 });
 
 test('the sheet does nothing once the window is gone or has no model', async () => {

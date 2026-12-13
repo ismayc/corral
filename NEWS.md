@@ -3,6 +3,15 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Fixed: a window with a named conversation refused model and effort
+  picks,** with "Could not change that." Claude Code draws the name on the
+  rule above the input box, and Corral read that as no input box, so it
+  also held queued prompts, Park, and Stop of a subagent in those windows.
+  A refused pick now says the Mac's reason, and a Mac that does not answer
+  says "Could not reach the Mac."
+
 ## 0.14.0 (December 12, 2026)
 
 - **Compaction and the running step show on the phone,** as on Remote

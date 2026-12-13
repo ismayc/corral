@@ -18,6 +18,11 @@ test('inputDraft reads typed text, skips Claude Code\'s dim suggestion, and is n
   assert.equal(q.inputDraft(box('\x1b[39m❯\xa0\x1b[2mopen the page\x1b[0m')), '');
   assert.equal(q.inputDraft(box('\x1b[39m❯\xa0fix the \x1b[1mbug\x1b[22m now')), 'fix the bug now');
   assert.equal(q.inputDraft(box('❯ first line', '  second line')), 'first line second line');
+  // A named conversation's name on the rule above the box (December 13, 2026).
+  const named = ['earlier output', `${'─'.repeat(30)} add-chakoteya-transcripts-analysis ─`, '\x1b[39m❯ \x1b[2mDone, I saved the settings file\x1b[0m', RULE, '  status line'];
+  assert.equal(q.inputDraft(named), '');
+  named[2] = '❯ typed text';
+  assert.equal(q.inputDraft(named), 'typed text');
   assert.equal(q.inputDraft(box('\x1b[2;33m❯ dim\x1b[m typed')), 'typed'); // an empty SGR resets
   assert.equal(q.inputDraft(box('\x1b[2m❯ \x1b[22mtyped')), 'typed');
   assert.equal(q.inputDraft(box('no prompt mark here')), null);

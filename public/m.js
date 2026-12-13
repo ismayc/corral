@@ -391,10 +391,13 @@ function modelSheet(id) {
   const idle = w.claude.status === 'idle';
   const pick = async (body, done) => {
     closeSheet();
+    // The Mac's reason goes in the message ("something is typed in its input box"), as a refusal is not
+    // always what it seems: on December 13, 2026 a named conversation's rule made every pick fail.
     try {
-      await api(`/api/sessions/${w.id}/model`, { method: 'POST', body });
-      toast(done);
-    } catch { toast('Could not change that.'); }
+      const r = await fetch(`/api/sessions/${w.id}/model`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      toast(r.ok ? done : j.error ? `Could not change that: ${j.error}.` : 'Could not change that.');
+    } catch { toast('Could not reach the Mac.'); }
   };
   const row = (items) => h('div', { class: 'picks' }, ...items.map(([label, on, fn]) => h('button', { class: on ? 'on' : '', disabled: idle ? null : '', onclick: fn }, label)));
   sheet('Model and effort',
