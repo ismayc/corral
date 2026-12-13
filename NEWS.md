@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.14.1 (December 13, 2026)
 
 - **Fixed: a window with a named conversation refused model and effort
   picks,** with "Could not change that." Claude Code draws the name on the
