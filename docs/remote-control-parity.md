@@ -96,6 +96,6 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Context meter with percent (seen, 80%) | Done | Context percent in the status line |
 | Changes card with line counts (+103 −2, seen) | Done | A "+103 −2" chip under the message box opens Changes, which counts each file |
 | Diff with line comments and "Compare against" (cloud sessions) | Gap | Read-only diff of uncommitted work |
-| Create PR from the Changes card (seen) and auto-fix a PR | Gap | None |
+| Create PR from the Changes card (seen) and auto-fix a PR | N/A | Not built: Chester seldom uses pull requests (decided December 13, 2026) |
 | Usage limit banner with the reset time (seen) | Done | Limit warnings and the plan limits strip |
 | Share or export button in the header (seen) | Partial | Export from Past conversations |
