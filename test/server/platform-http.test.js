@@ -34,6 +34,20 @@ test('a request through the tailnet is accepted only for an allowed login, with 
   assert.equal((await req('GET', '/api/sessions', { headers: { host: null } })).status, 403);
 });
 
+test('the bare tailnet name (port 443, for the iPhone widget) lets in only GET /api/overview, for an allowed login', async (t) => {
+  const { srv, req } = await world(t);
+  srv.state.tailnet = TAILNET;
+  const bare = (extra = {}) => ({ host: 'mac.tail1234.ts.net', 'tailscale-user-login': 'me@example.com', ...extra });
+  const ok = await req('GET', '/api/overview?x=1', { headers: bare() });
+  assert.equal(ok.status, 200);
+  assert.ok(Array.isArray(ok.json.sessions));
+  assert.equal((await req('GET', '/api/overview', { headers: bare({ 'tailscale-user-login': 'other@example.com' }) })).status, 403);
+  assert.equal((await req('GET', '/api/sessions', { headers: bare() })).status, 403);
+  assert.equal((await req('POST', '/api/restore/dismiss', { body: {}, headers: bare() })).status, 403);
+  srv.state.tailnet = null;
+  assert.equal((await req('GET', '/api/overview', { headers: bare() })).status, 403);
+});
+
 test('a refused tailnet request says why: a page for the browser, a readable error for the API', async (t) => {
   const { srv, req } = await world(t);
   srv.state.tailnet = TAILNET;

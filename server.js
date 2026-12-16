@@ -121,6 +121,11 @@ function requestAccess(req) {
   if (allowedHosts.has(host)) return { local: true, origins: allowedOrigins };
   const login = String(req.headers['tailscale-user-login'] || '');
   if (tailnet && host === tailnet.host && tailnet.logins.has(login)) return { remote: true, login, origins: new Set([tailnet.origin]) };
+  // An iPhone widget may fetch only port 443, so `tailscale serve --https=443 --set-path /corral-overview
+  // http://127.0.0.1:8777/api/overview` forwards that one read under the bare tailnet name. Only that GET
+  // is let in there: every other path and method still needs the Corral port.
+  const bare = tailnet && host === tailnet.host.replace(/:\d+$/, '');
+  if (bare && req.method === 'GET' && (req.url || '').split('?')[0] === '/api/overview' && tailnet.logins.has(login)) return { remote: true, login, origins: new Set() };
   return null;
 }
 
