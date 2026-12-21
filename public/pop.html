@@ -12,7 +12,7 @@
 <script src="/theme.js"></script>
 <style>
   /* The pop-out: one Corral window in a browser window of its own, with its project's files on the left
-     (hidden or shown per space) and the files opened from them in tabs on the right. Colors are in theme.css. */
+     (hidden or shown per space) and the files opened from them in tabs on the right, or below. Colors are in theme.css. */
   @font-face { font-family:'Bricolage Grotesque'; font-style:normal; font-weight:400 800; font-display:swap;
                src:url(/fonts/bricolage-grotesque-latin.woff2) format('woff2'); }
   :root {
@@ -72,12 +72,16 @@
   .node .lk { color:var(--fence); }
   #tree .note { color:var(--muted); padding:2px 4px; font-size:11px; }
 
-  #termpane { flex:1; min-width:0; display:flex; background:var(--term); }
+  #work { flex:1; min-width:0; min-height:0; display:flex; }
+  #termpane { flex:1; min-width:0; min-height:0; display:flex; background:var(--term); }
   #term { flex:1; min-width:0; padding:4px 0 0 6px; }
   #termpane.filedrop { outline:2px solid var(--lavender); outline-offset:-2px; }
   #split { flex:none; width:6px; cursor:col-resize; background:var(--rail); }
   #split:hover, #split.drag { background:var(--fence); }
   #tabpane { flex:none; width:var(--tw); min-width:0; display:flex; flex-direction:column; background:var(--ground); }
+  #work.below { flex-direction:column; }
+  #work.below #split { width:auto; height:6px; cursor:row-resize; }
+  #work.below #tabpane { width:auto; height:var(--tw); min-height:0; }
   #tabs { flex:none; display:flex; overflow-x:auto; background:var(--panel); border-bottom:1px solid var(--rail); }
   .tab { display:flex; align-items:center; gap:4px; flex:none; max-width:220px; padding:6px 4px 6px 12px; border-right:1px solid var(--rail);
          color:var(--muted); cursor:pointer; user-select:none; }
@@ -171,6 +175,7 @@
     </div>
     <div id="tree"></div>
   </aside>
+  <div id="work">
   <section id="termpane"><div id="term"></div></section>
   <div id="split" title="Drag to resize. Double-click to reset." hidden></div>
   <section id="tabpane" hidden>
@@ -184,9 +189,11 @@
       </div>
       <button id="tabreload" type="button" title="Read the file again">&#8635;</button>
       <button id="tabmac" type="button" title="Open this file in its app on the Mac">Open on the Mac</button>
+      <button id="place" type="button"></button>
     </div>
     <div id="pane"></div>
   </section>
+  </div>
 </div>
 <div id="toast" role="status" hidden></div>
 <script src="/vendor/xterm.js"></script>

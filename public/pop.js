@@ -1,6 +1,6 @@
 // The pop-out (/pop?id=<window>): one Corral window in a browser window of its own. Its project's files are
 // on the left, and the panel can be hidden; the choice is kept per space. A file clicked there opens in a tab
-// on the right while the terminal stays in view: markdown drawn, as text, or in Edit mode, images, PDFs, and
+// on the right (or below) while the terminal stays in view: markdown drawn, as text, or in Edit mode, images, PDFs, and
 // any other text file as text. A file Corral cannot show offers to open on the Mac. The open tabs are kept per
 // window, and markdown and text tabs read their file again every 2 seconds while the page shows.
 const $ = (s) => document.querySelector(s);
@@ -253,31 +253,45 @@ setInterval(() => {
   if (document.visibilityState === 'visible' && active && (active.kind === 'md' || active.kind === 'text')) refresh(active);
 }, 2000);
 
-// ---- The split between the terminal and the tabs: drag it, double-click to reset. Kept for every pop-out.
+// ---- The tabs' place, to the right of the terminal or below it, and the split between the two: drag it,
+// double-click to reset. Kept for every pop-out, with a split of its own for each place.
 const SPLIT = { def: 0.5, min: 0.2, max: 0.8 };
+let below = load('corral.pop.below', false) === true;
+const splitKey = () => (below ? 'corral.pop.split.below' : 'corral.pop.split');
 function setSplit(f) {
   f = Math.min(SPLIT.max, Math.max(SPLIT.min, Number(f) || SPLIT.def));
   document.documentElement.style.setProperty('--tw', `${(f * 100).toFixed(1)}%`);
   return f;
 }
-setSplit(load('corral.pop.split', SPLIT.def));
+function placeTabs() {
+  $('#work').classList.toggle('below', below);
+  $('#place').textContent = below ? 'Move right' : 'Move below';
+  $('#place').title = below ? 'Show the files to the right of the terminal' : 'Show the files below the terminal';
+  setSplit(load(splitKey(), SPLIT.def));
+}
+placeTabs();
+$('#place').onclick = () => {
+  below = !below;
+  store('corral.pop.below', below);
+  placeTabs();
+};
 $('#split').addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
   const split = $('#split');
   split.setPointerCapture(e.pointerId);
   split.classList.add('drag');
-  const box = $('#main').getBoundingClientRect();
-  const at = (ev) => (box.right - ev.clientX) / Math.max(1, box.width - ($('#files').hidden ? 0 : $('#files').offsetWidth));
+  const box = $('#work').getBoundingClientRect();
+  const at = (ev) => (below ? (box.bottom - ev.clientY) / Math.max(1, box.height) : (box.right - ev.clientX) / Math.max(1, box.width));
   const move = (ev) => setSplit(at(ev));
   split.addEventListener('pointermove', move);
   split.addEventListener('pointerup', (ev) => {
     split.removeEventListener('pointermove', move);
     split.classList.remove('drag');
-    store('corral.pop.split', setSplit(at(ev)));
+    store(splitKey(), setSplit(at(ev)));
   }, { once: true });
 });
-$('#split').addEventListener('dblclick', () => store('corral.pop.split', setSplit(SPLIT.def)));
+$('#split').addEventListener('dblclick', () => store(splitKey(), setSplit(SPLIT.def)));
 
 // ---- The terminal: the Mac page's own connection to the window, so the window takes this page's size.
 let term, fit, ws, muted = false;

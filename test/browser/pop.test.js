@@ -756,8 +756,7 @@ test('the split between the terminal and the tabs drags, resets on double-click,
   p.node('README.md').click();
   await settle();
   const split = p.$('#split');
-  p.$('#main').getBoundingClientRect = () => ({ right: 1260, width: 1260 });
-  Object.defineProperty(p.$('#files'), 'offsetWidth', { value: 260 });
+  p.$('#work').getBoundingClientRect = () => ({ right: 1260, width: 1000 }); // the file panel is outside it
   fire(split, 'pointerdown', { button: 2 });
   assert.equal(split.classList.contains('drag'), false);
   fire(split, 'pointerdown', { button: 0, pointerId: 3 });
@@ -768,7 +767,6 @@ test('the split between the terminal and the tabs drags, resets on double-click,
   assert.equal(tw(), '20.0%');
   assert.equal(p.stored('corral.pop.split'), 0.2);
   assert.equal(split.classList.contains('drag'), false);
-  p.$('#filesbtn').click(); // the panel hidden: the whole width counts
   fire(split, 'pointerdown', { button: 0, pointerId: 3 });
   fire(split, 'pointerup', { clientX: 0 });
   assert.equal(tw(), '80.0%');
@@ -778,6 +776,34 @@ test('the split between the terminal and the tabs drags, resets on double-click,
 
   p = await pop({ storage: { 'corral.pop.split': '"wide"' } }); // the harness stores a string as it is
   assert.equal(p.doc.documentElement.style.getPropertyValue('--tw'), '50.0%');
+});
+
+test('the tabs move below the terminal and back, with a split of their own there, and the choice is kept', async () => {
+  let p = await pop();
+  const tw = () => p.doc.documentElement.style.getPropertyValue('--tw');
+  const look = () => [p.$('#work').classList.contains('below'), p.$('#place').textContent, tw()];
+  p.node('README.md').click();
+  await settle();
+  assert.deepEqual(look(), [false, 'Move below', '50.0%']);
+  p.$('#place').click();
+  assert.deepEqual(look(), [true, 'Move right', '50.0%']);
+  assert.match(p.$('#place').title, /to the right of the terminal/);
+  assert.equal(p.stored('corral.pop.below'), true);
+  p.$('#work').getBoundingClientRect = () => ({ right: 1260, width: 1000, bottom: 900, height: 800 });
+  fire(p.$('#split'), 'pointerdown', { button: 0, pointerId: 3 });
+  fire(p.$('#split'), 'pointermove', { clientX: 960, clientY: 420 }); // 480 of 800
+  assert.equal(tw(), '60.0%');
+  fire(p.$('#split'), 'pointerup', { clientX: 960, clientY: 340 }); // 560 of 800
+  assert.equal(p.stored('corral.pop.split.below'), 0.7);
+  assert.equal(p.stored('corral.pop.split'), null, 'the split beside the terminal is left alone');
+  p.$('#place').click();
+  assert.deepEqual(look(), [false, 'Move below', '50.0%']);
+  assert.equal(p.stored('corral.pop.below'), false);
+  p.$('#place').click();
+  assert.deepEqual(look(), [true, 'Move right', '70.0%']);
+
+  p = await pop({ storage: { 'corral.pop.below': true, 'corral.pop.split.below': 0.3 } });
+  assert.deepEqual(look(), [true, 'Move right', '30.0%']);
 });
 
 test('the page works when the browser refuses storage', async () => {
