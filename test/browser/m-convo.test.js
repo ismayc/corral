@@ -301,7 +301,7 @@ test('Terminal hides the conversation, stops reading it, and is remembered; Chat
 test('in Chat the Mac terminal is kept at least 100 columns wide, so Claude Code does not cut its status lines', async () => {
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
   const { ws, term } = await p.openWin('a');
-  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a&own=1&cols=100&rows=24');
+  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a&own=1&ev=1&cols=100&rows=24');
   assert.deepEqual(p.sent(ws), [{ t: 'resize', cols: 100, rows: 24 }]);
   // The phone's own width counts only when it is wider.
   term.resize(120, 30);

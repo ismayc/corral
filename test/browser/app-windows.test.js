@@ -73,7 +73,7 @@ test('a window the server already has for the space, started elsewhere, is picke
   await flush();
   assert.deepEqual(p.visible(), ['alpha']);
   assert.equal(p.toast(), 'alpha is already open. Here it is.');
-  assert.equal(p.sockets[0].url, 'ws://127.0.0.1:18777/ws?id=r1');
+  assert.equal(p.sockets[0].url, 'ws://127.0.0.1:18777/ws?id=r1&ev=1');
 });
 
 test('a refusal without a window shows the server error', async () => {

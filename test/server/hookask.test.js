@@ -157,6 +157,36 @@ test('pending gives null for a question that closed since, and a newer question 
   assert.deepEqual(s.poll(id), { closed: true });
 });
 
+test('an answer waits for its hook even when another window asks first', () => {
+  const { s, tick } = store();
+  tick(lib.KEEP * 2); // a real clock is far past KEEP
+  const id = s.register(ev([Q1]));
+  s.answer(s.pending('sess-1'), '1', s.view(s.pending('sess-1')).key);
+  s.register(ev([Q1], 'sess-2'));
+  assert.deepEqual(s.poll(id).answers, { 'Which fruit?': 'Apple' });
+});
+
+test('answered says a dialog the pages answered is settled, for SETTLE, unless its status is newer or it is another kind', () => {
+  const { s, tick } = store();
+  const c = { sessionId: 'sess-1', waitingFor: 'input needed', since: 900 };
+  assert.equal(s.answered(c), false);
+  s.register(ev([Q1]));
+  assert.equal(s.answered(c), false);
+  s.answer(s.pending('sess-1'), '1', s.view(s.pending('sess-1')).key); // at 1000
+  assert.equal(s.answered(c), true);
+  assert.equal(s.answered({ ...c, since: null }), true);
+  assert.equal(s.answered({ ...c, since: 1000 }), true);
+  assert.equal(s.answered({ ...c, since: 1001 }), false);
+  assert.equal(s.answered({ ...c, waitingFor: 'permission prompt' }), false);
+  assert.equal(s.answered({ ...c, sessionId: 'sess-2' }), false);
+  tick(lib.SETTLE - 1);
+  assert.equal(s.answered(c), true);
+  tick(1);
+  assert.equal(s.answered(c), false); // the hook never got it: the dialog shows again
+  s.register(ev([Q1]));
+  assert.equal(s.answered(c), false);
+});
+
 test('old questions are forgotten after KEEP, and the store holds at most MAX_ASKS', () => {
   const { s, tick } = store();
   const id = s.register(ev([Q1]));
@@ -176,7 +206,7 @@ test('waitForAnswer registers, waits, and prints the decision with the answers',
   const out = await lib.waitForAnswer(ev([Q1]), { call, sleep: async (ms) => sleeps.push(ms) });
   assert.deepEqual(JSON.parse(out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', updatedInput: { questions: [Q1], answers: { 'Which fruit?': 'Apple' } } } } });
   assert.deepEqual(calls.map((c) => `${c[0]} ${c[1]}`), ['POST /api/hook/ask', 'GET /api/hook/ask/abc', 'GET /api/hook/ask/abc']);
-  assert.deepEqual(sleeps, [1000]);
+  assert.deepEqual(sleeps, [250]);
 });
 
 test('waitForAnswer keeps asking a server it cannot reach, registers again after a restart, and stops when closed', async () => {

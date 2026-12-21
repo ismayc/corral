@@ -17,7 +17,7 @@ test('opening a card shows its terminal with the status, mode, and folder, and c
   assert.equal(p.text('#tsub'), 'Your turn · Auto mode · ~/repos/a');
   const ws = p.sockets[0];
   // A Claude window opens on Chat, which keeps the Mac terminal at least 100 columns wide.
-  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a&own=1&cols=100&rows=24');
+  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a&own=1&ev=1&cols=100&rows=24');
   const term = p.terms[0];
   assert.equal(term.options.fontSize, 12);
   assert.equal(term.textarea.getAttribute('inputmode'), 'none');
@@ -34,7 +34,7 @@ test('over https the terminal connects with wss', async () => {
   const p = await phone([win('a')]);
   p.dom.reconfigure({ url: 'https://mac.example.ts.net/m' });
   p.card('a').click();
-  assert.equal(p.sockets[0].url, 'wss://mac.example.ts.net/ws?id=a&own=1&cols=80&rows=24');
+  assert.equal(p.sockets[0].url, 'wss://mac.example.ts.net/ws?id=a&own=1&ev=1&cols=80&rows=24');
 });
 
 test('typing in the terminal goes to the Mac only while connected', async () => {

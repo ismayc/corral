@@ -166,16 +166,18 @@ function askBlock(w, showText = true) {
   const p = w.prompt;
   const plan = 'plan' in p;
   const answer = async (choice, btn) => {
+    let wait = 600; // for a key to reach the dialog; an answer the hook takes is settled on the server already
     for (const b of btn.parentNode.children) b.disabled = true;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(w.id)}/answer`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ choice, key: p.key }),
       });
       const j = await r.json().catch(() => ({}));
+      if (p.hook && !j.cancel) wait = 0;
       const denied = plan ? `Plan not approved. Type what to change in ${w.label}'s message box.` : `Denied. ${w.label} will ask what to do instead.`;
       toast(r.ok ? (choice === 'deny' ? denied : `Answered: ${btn.textContent}`) : j.error || 'Could not answer.');
     } catch { toast('Could not reach the Mac.'); }
-    setTimeout(refresh, 600);
+    setTimeout(refresh, wait);
   };
   const readPlan = () => sheet(`${w.label}: the plan`,
     p.plan ? h('div', { class: 'plan md' }, markdown(p.plan)) : h('p', {}, 'Could not read the plan file. The terminal shows it.'));
@@ -198,6 +200,7 @@ function questionBlock(w, { text = true, typing = true } = {}) {
   const q = w.question;
   const block = h('div', { class: 'ask', onclick: (e) => e.stopPropagation() });
   const answer = async (choice, said, typed) => {
+    let wait = 400;
     for (const el of block.querySelectorAll('button, input')) el.disabled = true;
     try {
       const r = await fetch(`/api/sessions/${encodeURIComponent(w.id)}/answer`, {
@@ -205,10 +208,11 @@ function questionBlock(w, { text = true, typing = true } = {}) {
         body: JSON.stringify({ question: true, choice, key: q.key, ...(typed ? { text: typed } : {}) }),
       });
       const j = await r.json().catch(() => ({}));
+      if (q.hook && !j.cancel) wait = 0;
       if (!r.ok) toast(j.error || 'Could not answer.');
       else if (said) toast(said);
     } catch { toast('Could not reach the Mac.'); }
-    setTimeout(refresh, 400);
+    setTimeout(refresh, wait);
   };
   const mine = (o) => {
     if (!typing) return h('button', { onclick: () => openTerm(w) }, 'Type your own answer…');
@@ -982,7 +986,7 @@ function connect() {
   const c = current;
   const { term } = c;
   const { cols, rows } = ptySize(c);
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?id=${encodeURIComponent(c.info.id)}&own=1&cols=${cols}&rows=${rows}`);
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?id=${encodeURIComponent(c.info.id)}&own=1&ev=1&cols=${cols}&rows=${rows}`);
   c.ws = ws;
   ws.onopen = () => {
     $('#conn').hidden = true;
@@ -991,7 +995,11 @@ function connect() {
     c.fit.fit();
     sendSize(c);
   };
-  ws.onmessage = (e) => { term.write(e.data); checkTrust(c); };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string') { refresh(); return; } // a question or prompt has opened: look now
+    term.write(e.data);
+    checkTrust(c);
+  };
   ws.onclose = () => {
     if (current !== c || !c.alive) return;
     $('#conn').hidden = false;

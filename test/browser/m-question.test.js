@@ -259,3 +259,37 @@ test('the message box waits while Claude has a question open, so a message is no
   mock.timers.tick(0);
   assert.deepEqual(p.typed(ws), ['\r']);
 });
+
+test('the phone checks at once when the server says a question opened, and after an answer the hook takes', async () => {
+  const held = { ...SINGLE, hook: true, step: [1, 1] };
+  const PERMIT = { key: 'p1', text: 'Bash command', hook: true, options: [{ n: '1', label: 'Yes' }] };
+  const p = await phone([asking(null)], { routes: { 'POST /api/sessions/a/answer': { ok: true, submitted: true } } });
+  const checks = () => p.api.called('GET', '/api/overview').length;
+  const { ws } = await p.openWin('a');
+  p.api.routes['GET /api/overview'] = overview(asking(held));
+  let n = checks();
+  ws.message(new Uint8Array([1]));
+  await settle();
+  assert.equal(checks(), n + 1);
+  assert.ok(p.$('#askbar .answers'));
+  mock.timers.enable({ apis: ['setTimeout'] });
+  // [the prompt or question, the server's reply, the button, the wait before the next check]
+  for (const [w, reply, label, wait] of [
+    [asking(held), { ok: true, submitted: true }, '.answers > button', 0],
+    [asking({ ...held, key: 'q8' }), { ok: true, cancel: true }, '.answers > .deny', 400],
+    [asking(null, { claude: claude('waiting', { waitingFor: 'permission prompt' }), prompt: PERMIT }), { ok: true, submitted: true }, '.answers > .primary', 0],
+    [asking(null, { claude: claude('waiting', { waitingFor: 'permission prompt' }), prompt: { ...PERMIT, key: 'p2' } }), { ok: true, cancel: true }, '.answers > .deny', 600],
+  ]) {
+    p.api.routes['GET /api/overview'] = overview(w);
+    ws.message(new Uint8Array([1]));
+    await settle();
+    p.api.routes['POST /api/sessions/a/answer'] = reply;
+    p.$(`#askbar ${label}`).click();
+    await settle();
+    n = checks();
+    if (wait) { mock.timers.tick(wait - 1); await settle(); assert.equal(checks(), n, `${label} waits`); }
+    mock.timers.tick(1);
+    await settle();
+    assert.equal(checks(), n + 1, `${label} after ${wait} ms`);
+  }
+});

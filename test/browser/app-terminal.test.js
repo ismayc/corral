@@ -20,7 +20,7 @@ test('a window shows its label and its folder with ~ for the home folder', async
 test('the terminal connects over ws, resets and sizes itself on open, and sends what is typed', async () => {
   const p = await start(one);
   const ws = p.sockets[0];
-  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a');
+  assert.equal(ws.url, 'ws://127.0.0.1:18777/ws?id=a&ev=1');
   const term = p.terms[0];
   term.type('early');
   assert.deepEqual(ws.sent, [], 'nothing is sent before the socket opens');
@@ -74,7 +74,7 @@ test('on https the terminal connects over wss', async () => {
   const p = boot(one);
   globalThis.location = { protocol: 'https:', host: 'mac.tail.ts.net:8443', search: '' };
   await flush(20);
-  assert.equal(p.sockets[0].url, 'wss://mac.tail.ts.net:8443/ws?id=a');
+  assert.equal(p.sockets[0].url, 'wss://mac.tail.ts.net:8443/ws?id=a&ev=1');
 });
 
 test('a dropped connection reconnects after a pause', async () => {
@@ -84,7 +84,7 @@ test('a dropped connection reconnects after a pause', async () => {
   assert.equal(p.sockets.length, 1);
   assert.equal(p.tick(1500), 1);
   assert.equal(p.sockets.length, 2);
-  assert.equal(p.sockets[1].url, 'ws://127.0.0.1:18777/ws?id=a');
+  assert.equal(p.sockets[1].url, 'ws://127.0.0.1:18777/ws?id=a&ev=1');
   p.sockets[1].open();
   assert.equal(p.terms[0].resets, 2);
   // The first message on the new connection is a replay again.

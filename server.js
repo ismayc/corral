@@ -626,6 +626,26 @@ function claudeStatusOf(sessionId) {
 }
 // Questions that Corral's hook holds open until the pages answer them (lib/hookask.js).
 const hookAsks = createAskStore({ statusOf: claudeStatusOf });
+// A dialog the pages have answered stays on the screen until the hook prints the answer. For the pages Claude
+// is back at work by then; read off the screen, the same question would show a second time.
+const settled = (c) => (c && hookAsks.answered(c) ? { ...c, status: 'busy', waitingFor: null } : c);
+
+// Tells the pages to look now instead of at their next status check (every 3 or 4 seconds): on December 21, 2026
+// the Mac page's panel opened seconds after the terminal had drawn the question. The pages that ask for it
+// (&ev=1 on a window's socket) get a binary message, which no terminal output is. Claude Code runs the hook
+// about when it writes the session file and draws the dialog, so this waits for the file, then tells the
+// pages twice: at once, and when the dialog is on the screen, which says whether the view cuts it.
+const watchers = new Set();
+const nudge = () => { for (const ws of watchers) if (ws.readyState === 1) ws.send(Buffer.from('look')); };
+const NUDGE_EVERY = 100;
+const NUDGE_TRIES = 20;
+const NUDGE_AGAIN = 400;
+function announceAsk(sessionId, tries = NUDGE_TRIES) {
+  if (claudeStatusOf(sessionId)?.waitingFor) {
+    nudge();
+    setTimeout(nudge, NUDGE_AGAIN).unref();
+  } else if (tries > 0) setTimeout(announceAsk, NUDGE_EVERY, sessionId, tries - 1).unref();
+}
 
 // Claude Code writes ~/.claude/sessions/<pid>.json for each running instance, naming its conversation.
 // The window's Claude is somewhere under the pane's shell, so walk the process tree down from it.
@@ -688,7 +708,8 @@ function overview({ screens = true } = {}) {
   }
   return [...sessions.values()].sort((a, b) => a.created - b.created).map((s) => {
     const p = panes.get(SESSION_PREFIX + s.id);
-    const claude = s.exited ? null : claudeUnder(p ? p.pid : s.pty.pid, children);
+    const found = s.exited ? null : claudeUnder(p ? p.pid : s.pty.pid, children);
+    const claude = screens ? settled(found) : found;
     const sent = screens && claude ? lastSent(claude) : null;
     const screen = screens && claude && s.tmux ? screenLines(s.id) : null;
     const rest = screens && claude ? restState(claude) : null;
@@ -3185,7 +3206,9 @@ const server = http.createServer(async (req, res) => {
   // scripts/corral-hook.js --ask, from this Mac only: a question to hold (POST), then whether it has its answers.
   if (url.pathname === '/api/hook/ask' && req.method === 'POST') {
     if (!access.local) return send(res, 403, { error: 'only from this Mac' });
-    const id = hookAsks.register(await readJson(req));
+    const ev = await readJson(req);
+    const id = hookAsks.register(ev);
+    if (id) announceAsk(ev.session_id);
     return id ? send(res, 200, { id }) : send(res, 400, { error: 'not a question' });
   }
   const held = url.pathname.match(/^\/api\/hook\/ask\/([0-9a-f]{16})$/);
@@ -3209,7 +3232,7 @@ const server = http.createServer(async (req, res) => {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
     if (act[2] === 'prompt' && req.method === 'GET') {
-      const c = windowClaude(s);
+      const c = settled(windowClaude(s));
       return send(res, 200, {
         prompt: isPrompt(c) ? windowPrompt(s, c) : null,
         question: c?.waitingFor === 'input needed' ? windowQuestion(s, c) : null,
@@ -3448,6 +3471,8 @@ server.on('upgrade', (req, socket, head) => {
       s.clients.add(ws);
       if (s.buf) ws.send(modePrefix(s.modes) + s.buf);
     }
+    if (url.searchParams.get('ev') === '1') watchers.add(ws);
+    ws.on('close', () => watchers.delete(ws));
     ws.on('message', (raw) => {
       let m;
       try { m = JSON.parse(raw.toString()); } catch { return; }

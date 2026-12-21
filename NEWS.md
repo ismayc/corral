@@ -12,6 +12,16 @@ in `package.json`.
   From 95% used it is always red. A limit with no reset time has no line,
   and keeps yellow from 50% and red from 80%.
 
+- **Questions and permission prompts show at once, and stay gone once
+  answered.** The Mac page's panel and the phone's open window waited for
+  their next status check, so the choices came up to 3 or 4 seconds after
+  the terminal had drawn the question. The server now tells the pages when
+  one opens. After an answer, Corral could read the old question off the
+  screen and show it again until the dialog closed; now it does not, and the
+  dialog closes within a quarter of a second. Fixed too: an answer could be
+  lost when another window asked something in the same second. The phone's
+  list of windows still checks every 4 seconds.
+
 ## 0.14.1 (December 13, 2026)
 
 - **Fixed: a window with a named conversation refused model and effort

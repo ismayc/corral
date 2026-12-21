@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('os');
 const WebSocket = require('ws');
-const { loadServer, listen, PORT } = require('../helpers/server');
+const { loadServer, claudeSession, listen, PORT } = require('../helpers/server');
 const { until } = require('../helpers/platform');
 
 const LOCAL = { host: `127.0.0.1:${PORT}`, origin: `http://127.0.0.1:${PORT}` };
@@ -203,4 +203,36 @@ test('a socket from another device always gets its own tmux client', async (t) =
   await until(() => ptys.length === 2, 'the second pty');
   assert.equal(s.clients.size, 0);
   assert.equal(await refused(connect(`id=${s.id}`, { host: TAILNET.host, origin: TAILNET.origin, 'tailscale-user-login': 'stranger@example.com' })), 403);
+});
+
+test('pages that ask for it are told when a question opens, once Claude says it waits and again when it is drawn', async (t) => {
+  const { srv, home, tmux, http, connect } = await world(t);
+  const s = srv.createSession(os.tmpdir(), 'asker');
+  const sessionId = '00000001-aaaa-4bbb-8ccc-dddddddddddd';
+  const pid = tmux.sessions.get(`wt-${s.id}`).panePid;
+  claudeSession(home, pid, { sessionId, status: 'busy' });
+  const page = await connect(`id=${s.id}&ev=1`);
+  const plain = await connect(`id=${s.id}`);
+  const gone = await connect(`id=${s.id}&ev=1`);
+  gone.ws.close();
+  await until(() => gone.closed, 'the closed page');
+  const looks = [];
+  page.ws.on('message', (d, binary) => looks.push([d.toString(), binary]));
+  const ask = (tool_name, session_id) => http.request('POST', '/api/hook/ask', { body: { tool_name, session_id, tool_input: { command: 'ls' } } });
+  assert.equal((await ask('AskUserQuestion', sessionId)).status, 400); // no questions in it
+  assert.equal((await ask('Bash', sessionId)).status, 200);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(looks, [], 'nothing while the session file says busy');
+  claudeSession(home, pid, { sessionId, status: 'waiting', waitingFor: 'permission prompt' });
+  await until(() => looks.length === 2, 'both messages');
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(looks, [['look', true], ['look', true]]);
+  assert.deepEqual(plain.got, []);
+  // A conversation that never waits stops the wait.
+  claudeSession(home, pid, { sessionId, status: 'busy' });
+  await ask('Bash', sessionId);
+  await new Promise((r) => setTimeout(r, 2300));
+  claudeSession(home, pid, { sessionId, status: 'waiting', waitingFor: 'permission prompt' });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(looks.length, 2);
 });

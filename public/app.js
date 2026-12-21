@@ -405,13 +405,14 @@ function attach(info, quiet) {
   });
   open.set(info.id, w);
   const connect = () => {
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?id=${info.id}`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?id=${info.id}&ev=1`);
     w.ws = ws;
     let first = true;
     ws.onopen = () => { w.down = false; paint(w); term.reset(); fit.fit(); ws.send(JSON.stringify({ t: 'resize', cols: term.cols, rows: term.rows })); };
     // The first message replays saved output, which can hold old terminal queries (device attributes and
     // the like). xterm answers those as it draws them; the answers must not reach the shell as typed text.
     ws.onmessage = (e) => {
+      if (typeof e.data !== 'string') return lookSoon();
       if (!first) return term.write(e.data);
       first = false;
       w.muted = true;
@@ -2021,6 +2022,12 @@ window.addEventListener('storage', (e) => {
   if (e.key === 'corral.prompts') { promptsOn = load('corral.prompts', true); showPrompts(); }
 });
 
+// The server says a question or prompt has opened (a binary message on every window's socket): one check for all.
+let lookTimer = null;
+function lookSoon() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(watchStatus, 20);
+}
 async function watchStatus() {
   const r = await api('/api/overview').catch(() => null);
   if (!r?.sessions) return;
@@ -2121,7 +2128,8 @@ function askBar(s) {
     }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     toast(r?.ok ? (choice === 'deny' ? `Denied. ${s.label} will ask what to do instead.` : `Answered: ${label}`) : j.error || 'Could not reach Corral.');
-    setTimeout(watchStatus, 600);
+    // An answer the hook takes is settled on the server already; a key needs a moment to reach the dialog.
+    setTimeout(watchStatus, s.prompt.hook && !j.cancel ? 0 : 600);
   };
   s.prompt.options.filter((o) => !/^No\b/.test(o.label)).forEach((o, i) => {
     const btn = document.createElement('button');
@@ -2195,7 +2203,7 @@ function questionPanel(s, q) {
       toast(j.error || 'Could not reach Corral.');
       for (const x of panel.querySelectorAll('.answers button, .answers input')) x.disabled = false;
     } else if (said) toast(said);
-    setTimeout(watchStatus, 400);
+    setTimeout(watchStatus, q.hook && !j.cancel ? 0 : 400);
   };
   q.options.forEach((o, i) => {
     if (o.free) {

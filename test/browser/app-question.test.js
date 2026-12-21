@@ -189,3 +189,55 @@ test('a held question of several has Skip and Back, and shows the answer it had'
   await flush();
   assert.deepEqual(q.answered().map((x) => x.choice), ['back']);
 });
+
+const pause = () => new Promise((r) => setTimeout(r, 40));
+test('the panel opens when the server says a question opened, with one check for all windows', async () => {
+  const p = await one(null);
+  p.sockets[0].open();
+  const before = p.api.called('GET', '/api/overview').length;
+  p.set({ question: { ...SINGLE, hook: true } });
+  p.sockets[0].message(new Uint8Array([1]));
+  p.sockets[0].message(new Uint8Array([1]));
+  await pause();
+  await flush();
+  assert.ok(p.panel(), 'no 3 second check ran');
+  assert.equal(p.api.called('GET', '/api/overview').length, before + 1);
+  assert.equal(p.terms[0].written?.length ?? 0, 0, 'the message is not terminal output');
+});
+
+test('an answer the hook takes is followed by a check at once, a cancelled one by the usual wait', async () => {
+  const p = await one({ ...SINGLE, hook: true });
+  p.api.routes['POST /api/sessions/a/answer'] = () => { p.set({ question: null, claude: { status: 'busy' } }); return { ok: true, submitted: true }; };
+  p.panel().querySelector('.answers > button').click();
+  await flush();
+  await pause();
+  await flush();
+  assert.equal(p.panel(), null);
+  p.set({ question: { ...SINGLE, key: 'q9', hook: true } });
+  await p.poll();
+  p.api.routes['POST /api/sessions/a/answer'] = () => { p.set({ question: null }); return { ok: true, cancel: true }; };
+  p.panel().querySelector('.qbuttons .deny').click();
+  await flush();
+  await pause();
+  assert.ok(p.panel(), 'Esc needs a moment to close the dialog');
+});
+
+test('a permission prompt the hook holds is checked at once after its answer', async () => {
+  const prompt = { key: 'k', text: 'Run ls?', hook: true, options: [{ n: '1', label: 'Yes' }] };
+  const p = await one(null, { prompt });
+  p.api.routes['POST /api/sessions/a/answer'] = () => { p.set({ prompt: null }); return { ok: true, submitted: true }; };
+  p.$('.win .ask .allow').click();
+  await flush();
+  await pause();
+  await flush();
+  assert.equal(p.$('.win .ask'), null);
+  p.set({ prompt: { ...prompt, key: 'k2' } });
+  await p.poll();
+  p.api.routes['POST /api/sessions/a/answer'] = () => { p.set({ prompt: null }); return { ok: true, cancel: true }; };
+  p.$('.win .ask .deny').click();
+  await flush();
+  await pause();
+  assert.ok(p.$('.win .ask'));
+  assert.equal(p.tick(600), 1);
+  await flush();
+});

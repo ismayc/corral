@@ -76,6 +76,23 @@ test('a held question reaches the pages as data even when the screen cannot be r
   assert.deepEqual(c.srv.hookAsks.poll(id2), { closed: true });
 });
 
+// On December 21, 2026 the words of an answered question came back: the dialog stays on the screen until the
+// hook has printed the answer, and Corral read it there as a question of its own.
+test('an answered question does not come back off the screen while its dialog closes', () => {
+  const { c, s, sessionId } = asking();
+  c.screen(s, fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'question-339-single.txt'), 'utf8'));
+  const row = () => c.srv.overview().find((r) => r.id === s.id);
+  c.srv.hookAsks.register(event(sessionId));
+  assert.equal(row().question.hook, true);
+  c.srv.answerQuestion(s, '1', row().question.key);
+  assert.equal(row().question, null);
+  assert.deepEqual([row().claude.status, row().claude.waitingFor], ['busy', null]);
+  // A dialog that opened after the answer is another one, and shows.
+  c.claude(s, { status: 'waiting', waitingFor: 'input needed', statusUpdatedAt: Date.now() + 1000, sessionId });
+  assert.equal(row().question.hook, undefined);
+  assert.equal(row().claude.status, 'waiting');
+});
+
 test('each answer is logged with where it came from, its choice, and the result', async (t) => {
   const out = quiet(t);
   const { c, s, sessionId } = asking();
@@ -106,6 +123,9 @@ test('GET /prompt gives a held question too', async (t) => {
   const r = await http.request('GET', `/api/sessions/${s.id}/prompt`);
   assert.equal(r.json.question.hook, true);
   assert.equal(r.json.question.text, 'Which fruit?');
+  c.screen(s, fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'question-339-single.txt'), 'utf8'));
+  c.srv.answerQuestion(s, '1', r.json.question.key);
+  assert.equal((await http.request('GET', `/api/sessions/${s.id}/prompt`)).json.question, null); // answered: not read off the screen
 });
 
 test('the hook script waits for the pages\' answer and prints it for Claude Code', async (t) => {
