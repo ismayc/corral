@@ -3,6 +3,15 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Plan limit colors follow the line on the bar.** The 5-hour, weekly, and
+  weekly Fable meters turned red at 80% used, even with most of the window
+  gone. Now a meter is green at or behind the line (the share of the window
+  that has passed), yellow up to 10 points ahead of it, and red beyond that.
+  From 95% used it is always red. A limit with no reset time has no line,
+  and keeps yellow from 50% and red from 80%.
+
 ## 0.14.1 (December 13, 2026)
 
 - **Fixed: a window with a named conversation refused model and effort

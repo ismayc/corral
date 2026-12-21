@@ -31,7 +31,7 @@ test('the Mac sidebar shows each limit with its reset and color, and hides with 
   await app.flush();
   const doc = p.window.document;
   assert.equal(doc.querySelector('#limits').hidden, false);
-  assert.deepEqual(strip(doc), ['lim ok: 5h 3% 4h 19m', 'lim warn: Week 62% 4d 21h', 'lim alert: Fable 85% 4d 0h']);
+  assert.deepEqual(strip(doc), ['lim ok: 5h 3% 4h 19m', 'lim alert: Week 62% 4d 21h', 'lim alert: Fable 85% 4d 0h']);
   assert.match(doc.querySelector('#limits [data-key="five"]').title, /^5-hour limit: 3% used\nResets in 4h 19m \(.*\)\n14% of the window has passed/);
   // The bar fills to the percent used; the tick marks the share of the window gone (5 h with 4h 19m left).
   assert.deepEqual(bar(doc, 'five'), { fill: '3%', tick: '14%' });
@@ -55,7 +55,7 @@ test('the phone header shows the strip, "?%" for an unreliable Fable figure, and
     ],
   };
   const p = await m.phone([], { routes: { 'GET /api/overview': { ...m.overview(), limits: old } } });
-  assert.deepEqual(strip(p.doc), ['lim warn: 5h 50% 19m', 'lim ok: Week 10% now', 'lim warn: Fable ?%', 'lim ok: Odd 1%', 'lim age: as of 1 h 15 min ago']);
+  assert.deepEqual(strip(p.doc), ['lim ok: 5h 50% 19m', 'lim ok: Week 10% now', 'lim warn: Fable ?%', 'lim ok: Odd 1%', 'lim age: as of 1 h 15 min ago']);
   assert.equal(p.$('#limits [data-key="fable"]').title,
     'Weekly Fable limit: 0% used\nNo reset time given\nAnthropic sent this with no reset time, which has under-reported before.');
   assert.match(p.$('#limits [data-key="odd"]').title, /^Odd: 1% used/);
@@ -63,6 +63,21 @@ test('the phone header shows the strip, "?%" for an unreliable Fable figure, and
   assert.deepEqual(bar(p.doc, 'fable'), { fill: '0%', tick: null });
   assert.deepEqual(bar(p.doc, 'odd'), { fill: '1%', tick: null });
   assert.deepEqual(bar(p.doc, 'week'), { fill: '10%', tick: '100%' });
+});
+
+test('the color follows the time-passed tick, is red from 95%, and uses fixed steps with no tick', async () => {
+  const { window } = await m.phone([]);
+  const WEEK = 7 * 1440 * MIN;
+  // The level for pct used with passed% of the week gone (null: no reset time).
+  const level = (pct, passed) => window.CorralLimits.parts({
+    at: now, items: [{ key: 'week', label: 'Week', pct, resetsAt: passed == null ? null : now + WEEK * (1 - passed / 100) }],
+  }, now)[0].level;
+  const cases = [
+    [80, 92, 'ok'], [40, 40, 'ok'], [41, 40, 'warn'], [50, 40, 'warn'], [51, 40, 'alert'], [20, 5, 'alert'],
+    [94, 98, 'ok'], [95, 98, 'alert'], [100, 100, 'alert'],
+    [49, null, 'ok'], [50, null, 'warn'], [79, null, 'warn'], [80, null, 'alert'],
+  ];
+  for (const [pct, passed, want] of cases) assert.equal(level(pct, passed), want, `${pct}% used, ${passed}% passed`);
 });
 
 test('left() reads minutes, hours, and days', async () => {

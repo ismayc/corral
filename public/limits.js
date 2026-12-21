@@ -1,10 +1,13 @@
 // The plan's usage limits as a strip outside every window, on the Mac page's sidebar and the phone's home
 // header: "5h 3% · 4h 19m", "Week 32% · 4d 21h", "Fable 0% · 4d 21h". The server reads them from the Claude Code
-// status line's cache (lib/limits.js) and sends them with /api/overview. Colors follow the status line: yellow
-// from 50%, red from 80%. A Fable figure the server sent with no reset time reads "?%", as the status line
+// status line's cache (lib/limits.js) and sends them with /api/overview. Colors follow the bar's
+// "time passed" tick: green at or behind it, yellow up to 10 points ahead, red beyond that, and always red from
+// 95% used. With no tick (no reset time), yellow starts at 50% and red at 80%. A Fable figure the server sent with no reset time reads "?%", as the status line
 // shows it. The strip hides when there are no numbers (no cache, or one over 2 hours old).
 window.CorralLimits = (() => {
-  const WARN = 50;
+  const AHEAD = 10; // points past the tick where yellow turns red
+  const FULL = 95; // red from here, whatever the tick says
+  const WARN = 50; // the fixed steps, for a limit with no tick
   const ALERT = 80;
   const OLD = 10 * 60 * 1000; // older than this, the strip says how old
 
@@ -17,7 +20,11 @@ window.CorralLimits = (() => {
     if (d) return `${d}d ${h}h`;
     return h ? `${h}h ${m % 60}m` : `${m % 60}m`;
   }
-  const level = (pct) => (pct >= ALERT ? 'alert' : pct >= WARN ? 'warn' : 'ok');
+  function level(pct, passed) {
+    if (passed == null) return pct >= ALERT ? 'alert' : pct >= WARN ? 'warn' : 'ok';
+    if (pct >= FULL || pct > passed + AHEAD) return 'alert';
+    return pct > passed ? 'warn' : 'ok';
+  }
   const ago = (ms) => {
     const m = Math.round(ms / 60000);
     return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
@@ -42,7 +49,7 @@ window.CorralLimits = (() => {
         .filter(Boolean).join('\n');
       return {
         key: it.key, label: it.label, pct: it.unreliable ? '?%' : `${it.pct}%`, reset,
-        level: it.unreliable ? 'warn' : level(it.pct), title,
+        level: it.unreliable ? 'warn' : level(it.pct, passed), title,
         used: Math.min(100, Math.max(0, it.pct || 0)), passed,
       };
     });
