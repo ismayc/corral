@@ -6,7 +6,7 @@ session) and the Claude apps, as they matter to Corral. Corral is his own web
 app that controls Claude Code sessions on his Mac from his phone, the same job
 Remote Control does. He wants to know what Remote Control can now do that
 Corral cannot, so he can decide what to build. Report only: change no files
-except `email.md` in this directory.
+except `email.html` in this directory.
 
 ## Inputs (in this directory unless a path is given)
 
@@ -40,14 +40,23 @@ except `email.md` in this directory.
 
 ## Output
 
-Write the email body to `email.md`, nothing else in it:
+Write the email body to `email.html`, nothing else in it. It is an HTML
+fragment (no `<html>`, `<head>`, or `<style>`; mail apps drop them), with inline
+styles only, and no Markdown in it: no `|` tables, `**`, or backticks. Use `<h3>`
+for each section heading, `<p>` for text, `<code>` for file and command names,
+and `<a href>` with the page's URL from `sources.txt` for a page name. It holds:
 
 - First line: how many relevant changes, and the one most worth building.
 - One short section per relevant change: what changed (quote at most 15 words
   of the source, with the page name and the version or date), the Corral status
   from step 2, and for a gap one line on what building it in Corral would take.
-- Then "Parity list updates": the rows of `docs/remote-control-parity.md` to
-  add or change, written as table rows ready to paste. Write "None" if none.
+- Then an `<h3>` "Parity list updates": the rows of
+  `docs/remote-control-parity.md` to add or change, as one HTML `<table>` with a
+  header row: Section (the `##` heading the row goes under), Change (Add or
+  Update), Remote Control, Status, and Corral now. Give the table
+  `border-collapse:collapse;font-size:14px`, and each `<th>` and `<td>`
+  `border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top`.
+  Write "None" in a `<p>`, and no table, if there are none.
 - If nothing relevant changed, the whole body is one line saying so, naming
   the pages that changed for other reasons, if any.
 
@@ -55,9 +64,9 @@ American English, the Oxford comma, and no em dashes inside sentences. Keep it
 short. Do not invent features: every claim cites a diff line or a page.
 
 Then send it with the Gmail send tool (find it with ToolSearch, "gmail send")
-to the recipient and subject in the runtime notes, the body exactly as in
-`email.md`, as plain text. Send it, do not draft it.
+to the recipient and subject in the runtime notes, with the exact content of
+`email.html` in the `htmlBody` field and `body` left out. Send it, do not draft it.
 
 Finish with one line on its own: `STATUS: OK` when sent, `STATUS: NOSEND` when
-`email.md` is written but the send failed, or `STATUS: FAIL` when you could not
+`email.html` is written but the send failed, or `STATUS: FAIL` when you could not
 do the job.

@@ -63,7 +63,7 @@ log "changed: $(ls "$WORK/changes" | tr '\n' ' ')"
 PROMPT="$(cat "$DIR/prompt.md")
 ---
 Runtime for THIS run:
-- Working directory (inputs, and where to write email.md): $WORK
+- Working directory (inputs, and where to write email.html): $WORK
 - Corral repository: $REPO
 - Email recipient: $RECIPIENT, subject: [Remote Control scan] week of $(date '+%B %-d, %Y')"
 
@@ -80,6 +80,6 @@ print -r -- "$OUTPUT" >> "$RUNLOG"
 [[ $RC -ne 0 ]] && die "claude rc=$RC"
 STATUS="$(print -r -- "$OUTPUT" | /usr/bin/grep -m1 '^STATUS:' | /usr/bin/awk '{print $2}')"
 log "STATUS=$STATUS"
-[[ "$STATUS" == OK ]] || die "no email sent (STATUS=${STATUS:-none}); email.md is in $WORK"
+[[ "$STATUS" == OK ]] || die "no email sent (STATUS=${STATUS:-none}); email.html is in $WORK"
 cp "$WORK"/new/*.txt "$STATE/" 2>/dev/null
 log "done"
