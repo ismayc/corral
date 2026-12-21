@@ -297,6 +297,16 @@ test('a sandbox network request, which has no footer, reads as a prompt only for
   assert.deepEqual(p.options.map((o) => o.n), ['1', '2', '3']);
 });
 
+test('a sandbox request from 2.1.354 leaves its footer and its key hint out, wide or narrow', () => {
+  const { srv } = setup();
+  for (const name of ['sandbox-354', 'sandbox-354-39']) {
+    const p = srv.permissionPrompt('x', promptFixture(name), { waitingFor: 'sandbox request' });
+    assert.equal(p.text, 'Network request outside of sandbox\nHost: example.com\nDo you want to allow this connection?', name);
+    assert.deepEqual(p.options.map((o) => o.label), ['Yes', "Yes, and don't ask again for example.com", 'No, and tell Claude what to do differently'], name);
+  }
+  assert.equal(srv.permissionPrompt('x', ['', ''], { waitingFor: 'sandbox request' }), null);
+});
+
 test('a sandbox request is offered and answered like a permission prompt', async () => {
   const c = setup();
   const s = c.open('sandboxed');

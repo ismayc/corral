@@ -1593,7 +1593,11 @@ function permissionPrompt(id, screen, claude) {
   // ("Tab to amend · Esc to cancel" in 39 columns); on December 7, 2026 that hid every permission prompt.
   let end = lines.findLastIndex((l) => /^\s*(?:Esc to cancel|ctrl\+g to edit in |Tab to amend · )/.test(l));
   // A sandbox's network request ("waitingFor": "sandbox request") has no footer: its answers end the screen.
-  if (end < 0 && claude?.waitingFor === 'sandbox request') end = lines.findLastIndex((l) => l.trim()) + 1;
+  // Claude Code 2.1.354 puts one under them, "enter to confirm · esc to cancel", which is no part of the last answer.
+  if (end < 0 && claude?.waitingFor === 'sandbox request') {
+    end = lines.findLastIndex((l) => l.trim());
+    if (!/^\s*enter to confirm · /.test(lines[end] || '')) end++;
+  }
   if (end < 0) return null;
   // Only a plan's footer names a file to edit. Corral reads it only from ~/.claude/plans.
   const isPlan = /^\s*ctrl\+g to edit in /.test(lines[end]);
@@ -1625,7 +1629,8 @@ function permissionPrompt(id, screen, claude) {
   while (top > 0 && !/^─{20,}$/.test(lines[top - 1].trim())) top--;
   const text = lines.slice(top, i + 1)
     .filter((l) => l.trim() && !/^[╌─]{20,}$/.test(l.trim()) && !/^\s*Tip:/.test(l))
-    .map((l) => l.replace(/^\s?│ ?/, '').replace(/^ /, ''))
+    // 2.1.354 ends a sandbox request's title with a key hint, cut to fit: "ctrl+x r to report unwanted prompt".
+    .map((l) => l.replace(/^\s?│ ?/, '').replace(/^ /, '').replace(/\s{2,}ctrl\+x r\b.*$/, ''))
     .slice(-30);
   // A plan prompt is indented further than other prompts.
   const indent = Math.min(...text.map((l) => l.match(/^ */)[0].length));
@@ -2171,7 +2176,7 @@ function loadPush() {
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
   // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
-  push.prefs = { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, ...push.prefs };
+  push.prefs = { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -2358,6 +2363,18 @@ const JOB_HOSTS_FILE = process.env.CORRAL_JOB_HOSTS_FILE || path.join(os.homedir
 // This Mac's name: the one Tailscale knows it by, else its host name.
 const thisMacName = () => tailnet?.machine || os.hostname().replace(/\.local$/, '');
 const jobs = jobsLib.createJobs({ hostsFile: JOB_HOSTS_FILE, thisMac: thisMacName });
+// A notice when one of them starts to fail, looked for every 10 minutes. Like the battery's, it ignores the "away"
+// setting: it is sent once, so one held back would be lost.
+const jobWatch = jobsLib.createJobWatch();
+async function checkJobs() {
+  const events = jobWatch.step((await jobs.list(true)).machines);
+  if (!push.prefs.jobs) return events;
+  for (const { kind, brief, ...e } of events) {
+    pushAll(e);
+    ntfy.send({ title: e.title, brief, tag: kind });
+  }
+  return events;
+}
 
 // Prompts waiting their turn (lib/queue.js): each window whose Claude has finished, with nothing typed in its
 // input box, gets the next one. Queues of windows that are gone are forgotten.
@@ -3400,7 +3417,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'asked', 'away', 'awake', 'context', 'limits', 'battery']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'asked', 'away', 'awake', 'context', 'limits', 'battery', 'jobs']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -3519,6 +3536,8 @@ function start(port = PORT) {
   setInterval(reopenDue, 60000).unref();
   checkBattery();
   setInterval(checkBattery, 60000).unref();
+  setTimeout(checkJobs, 30000).unref(); // the first look only records which jobs fail already
+  setInterval(checkJobs, 600000).unref();
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
@@ -3554,7 +3573,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, clearBatteryMarks, installHooks, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

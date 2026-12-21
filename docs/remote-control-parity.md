@@ -60,18 +60,21 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 
 | Remote Control | Status | Corral now |
 |---|---|---|
-| Permission prompts and AskUserQuestion forwarded, open until answered | Done | Questions, permission prompts, and plans as data from Corral's hook (December 8, 2026): your own words on any question, "Question 2 of 3", Yes with Claude Code's suggestions, and a plan into auto or manual mode; Deny is Esc. A sandbox network request is still read off the screen (it runs no hook) |
+| Permission prompts and AskUserQuestion forwarded, open until answered | Done | Questions, permission prompts, and plans as data from Corral's hook (December 8, 2026): your own words on any question, "Question 2 of 3", Yes with Claude Code's suggestions, and a plan into auto or manual mode; Deny is Esc. A sandbox network request is still read off the screen (it runs no hook); its answers checked live on 2.1.354, December 21, 2026. The card after the turn that changelog 2.1.349 describes did not appear in that check |
 | Other dialogs close after 5 minutes (`dialogExpiry`) | N/A | Corral reads the screen; no expiry |
 | Question card: lettered answers, "Something else", a "1 of 2" pager, Skip, and Send all (seen December 8, 2026) | Done | One question at a time with Skip, Back, and a review step that sends all (December 8, 2026) |
 | Mode choice: Manual, Accept edits, Plan, Auto | Done | Shift-Tab key and the card's mode switch |
 | Answer a teammate's permission prompt (changelog 2.1.336) | Gap | Unverified whether teammate prompts reach the screen Corral reads |
-| Trusted Devices, biometric step-up after 18 hours | N/A | Tailscale identity decides who gets in |
+| Trusted Devices, biometric step-up after 18 hours (skipped where claude.ai accepts a device-bound sign-in) | N/A | Tailscale identity decides who gets in |
+| Forms from MCP servers that ask for input (changelog 2.1.352, cloud sessions) | Gap | None |
 
 ## Sessions
 
 | Remote Control | Status | Corral now |
 |---|---|---|
 | Session list with online status (green dot) | Done | Status dots from the Claude status |
+| Start a new session on the computer from the phone, by folder | Done | The new session sheet lists herdr spaces and projects, and can make a new folder |
+| Copy a whole conversation (changelog 2.1.348) | Done | Markdown and HTML export; Copy on the scrollback view |
 | Rename on the device renames the local title | Partial | Rename a Corral window; Claude's own title is not changed |
 | Archive, unarchive, and delete sessions | Partial | Close a window or space, Close until a date, Forget |
 | Share a session by link (Team or Public), stop sharing | Gap | Export as Markdown or HTML only |
@@ -86,6 +89,7 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 |---|---|---|
 | Push when Claude finishes and when an action is needed | Done | Alerts (web push) and ntfy |
 | A prompt can ask for a push (PushNotification) | Done | Read from the transcript and sent through Alerts and ntfy (switch "Claude sends a notification"); a real send not yet seen |
+| Notification when a scheduled run fails (changelog 2.1.353, web) | Done | Alerts and ntfy, once until a run works again, for launchd jobs on each Mac |
 | No push while typing in the connected terminal | Partial | Corral mutes per window, not by typing |
 
 ## Environment, context, and changes
@@ -97,5 +101,6 @@ how), **Done**, or **N/A** (does not apply to Corral's design).
 | Changes card with line counts (+103 −2, seen) | Done | A "+103 −2" chip under the message box opens Changes, which counts each file |
 | Diff with line comments and "Compare against" (cloud sessions) | Gap | Read-only diff of uncommitted work |
 | Create PR from the Changes card (seen) and auto-fix a PR | N/A | Not built: Chester seldom uses pull requests (decided December 13, 2026) |
+| How far the branch is behind its base, and new pull request commits (changelog 2.1.348) | Gap | Changes shows the branch and uncommitted work only; not chosen December 21, 2026 |
 | Usage limit banner with the reset time (seen) | Done | Limit warnings and the plan limits strip |
 | Share or export button in the header (seen) | Partial | Export from Past conversations |

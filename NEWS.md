@@ -5,6 +5,15 @@ in `package.json`.
 
 ## Unreleased
 
+- **A notification when a scheduled Claude job starts to fail,** on this Mac
+  or another one in `job-hosts`: once, and again only after a run of it has
+  worked. Until now the Jobs panel showed a failure only when you opened it.
+  Turn it off under Alerts.
+
+- **Fixed: a sandbox's network request showed stray text.** Claude Code
+  2.1.354 puts a footer under the answers and a key hint beside the title, and
+  Corral added both to what it showed. The buttons themselves still worked.
+
 - **Plan limit colors follow the line on the bar.** The 5-hour, weekly, and
   weekly Fable meters turned red at 80% used, even with most of the window
   gone. Now a meter is green at or behind the line (the share of the window
@@ -21,6 +30,11 @@ in `package.json`.
   dialog closes within a quarter of a second. Fixed too: an answer could be
   lost when another window asked something in the same second. The phone's
   list of windows still checks every 4 seconds.
+
+- **A pop-out can show its files below the terminal.** **Move below**, above
+  an open file, puts the tabs under the terminal at its full width, and
+  **Move right** puts them back beside it. Every pop-out keeps the choice,
+  and each place keeps its own size.
 
 ## 0.14.1 (December 13, 2026)
 

@@ -7,8 +7,8 @@ const os = require('os');
 const path = require('path');
 const { mock } = require('node:test');
 const jobsLib = require('../../lib/jobs');
-const { setup } = require('../helpers/claude');
-const { listen } = require('../helpers/server');
+const { setup, makeSub, decryptPush } = require('../helpers/claude');
+const { listen, tick } = require('../helpers/server');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'corral-jobsrv-'));
 // The stand-in script answers by its arguments, and says which Mac it ran on (FAKE_MAC, set by the fake ssh).
@@ -100,4 +100,63 @@ test('the jobs routes list, read a log, and run, with this Mac as the empty host
     assert.equal((await h.request('POST', '/api/jobs/run', { body: { label: 'com.x.busy' } })).status, 409);
     assert.equal((await h.request('POST', '/api/jobs/run', { raw: 'x' })).status, 404);
   } finally { await h.close(); mock.restoreAll(); }
+});
+
+const mac = (host, jobs, error) => ({ name: host || 'Studio', host, jobs: jobs.map(([label, lastExit, running = false]) => ({ label, lastExit, running })), ...(error ? { error } : {}) });
+
+test('a job is told once when it starts to fail, and again only after a run has worked', () => {
+  const w = jobsLib.createJobWatch();
+  const look = (...jobs) => w.step([mac('', jobs)]).map((e) => e.title);
+  assert.deepEqual(look(['com.x.old', 1], ['com.x.digest', 0]), [], 'the first look only records');
+  assert.deepEqual(look(['com.x.old', 1], ['com.x.digest', 2]), ['digest failed']);
+  assert.deepEqual(look(['com.x.old', 1], ['com.x.digest', 2]), [], 'told already');
+  assert.deepEqual(look(['com.x.digest', 2, true]), [], 'running again, with the last exit code still shown');
+  assert.deepEqual(look(['com.x.digest', null]), [], 'no exit code after a restart of the Mac');
+  assert.deepEqual(look(['com.x.digest', 2]), [], 'still the same failure');
+  assert.deepEqual(look(['com.x.digest', 0]), []);
+  assert.deepEqual(look(['com.x.digest', null]), [], 'a job that worked, then the Mac restarted');
+  assert.deepEqual(look(['com.x.digest', 1]), ['digest failed']);
+  assert.deepEqual(look(['com.x.old', 0]), []);
+  assert.deepEqual(look(['com.x.old', 1]), ['old failed']);
+});
+
+test('each Mac has its own first look, and one that cannot be asked keeps what was known', () => {
+  const w = jobsLib.createJobWatch();
+  const down = mac('mini', [], 'Could not ask mini: refused');
+  assert.deepEqual(w.step([mac('', [['com.x.a', 0]]), down]), []);
+  assert.deepEqual(w.step([mac('mini', [['com.x.a', 1]])]), [], 'the first look at the mini');
+  assert.deepEqual(w.step([mac('mini', [['com.x.a', 0]])]), []);
+  assert.deepEqual(w.step([down]), []);
+  const [e, ...rest] = w.step([mac('', [['com.x.a', 0]]), mac('mini', [['com.x.a', 3]])]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(e, {
+    kind: 'job', brief: 'A scheduled Claude job failed.', title: 'a failed',
+    body: 'com.x.a on mini ended with exit code 3. Its log is in Scheduled Claude jobs.', tag: 'job-mini-com.x.a', url: '/m',
+  });
+});
+
+test('the server asks each Mac afresh, sends a failure to the phone and ntfy, and sends none with the setting off', async () => {
+  const c = setup();
+  mock.method(console, 'log', () => {});
+  const ua = makeSub();
+  c.srv.state.push.subs = [ua.sub];
+  const fetch = mock.method(globalThis, 'fetch', async () => ({ status: 201, ok: true, text: async () => '' }));
+  const sent = mock.method(c.srv.state.ntfy, 'send', async () => 'ok');
+  let exit = 0;
+  const list = mock.method(c.srv.state.jobs, 'list', async () => ({ machines: [mac('mini', [['com.x.a', exit]])] }));
+  await c.srv.checkJobs();
+  assert.deepEqual(list.mock.calls[0].arguments, [true]);
+  exit = 1;
+  assert.equal((await c.srv.checkJobs()).length, 1);
+  await tick(10);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(JSON.parse(decryptPush(ua, fetch.mock.calls[0].arguments[1].body).text).title, 'a failed');
+  assert.deepEqual(sent.mock.calls[0].arguments, [{ title: 'a failed', brief: 'A scheduled Claude job failed.', tag: 'job' }]);
+  exit = 0;
+  await c.srv.checkJobs();
+  exit = 1;
+  c.srv.state.push.prefs.jobs = false;
+  assert.equal((await c.srv.checkJobs()).length, 1);
+  await tick(10);
+  assert.deepEqual([fetch.mock.callCount(), sent.mock.callCount()], [1, 1]);
 });

@@ -126,7 +126,10 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   another Mac, put its ssh host name on a line of
   `~/.config/corral/job-hosts`; Corral sends the finder script over ssh, so
   that Mac needs only Node in `/opt/homebrew/bin` or `/usr/local/bin` and
-  ssh keys that work without a prompt.
+  ssh keys that work without a prompt. When a job starts to fail, a
+  notification (and ntfy) says so once, and again only after a run of it has
+  worked. Corral looks every 10 minutes, and its first look after a start only
+  records what fails already. Turn it off under Alerts.
 - **The ntfy app, too.** If notifications do not reach your phone, turn on
   **Also send to the ntfy app** in the phone's Alerts sheet. Corral makes a
   long random topic on ntfy.sh; subscribe to it in the
@@ -242,7 +245,9 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   that file in a tab. A file Corral cannot show offers **Open on the Mac**,
   and right-clicking a file offers a tab, the Mac, or Finder. The **Files**
   button hides or shows the file panel, and Corral keeps that choice for each
-  space. Drag the bar between the terminal and the tabs to resize them. The
+  space. **Move below**, above an open file, puts the tabs under the terminal
+  instead, and **Move right** puts them back; every pop-out keeps the choice.
+  Drag the bar between the terminal and the tabs to resize them. The
   open tabs come back when the pop-out opens again. While popped out, the
   window waits in the Mac page's bottom bar. **Send back** in the pop-out's
   top bar closes the pop-out and returns the window to a zone, even if the
@@ -817,7 +822,7 @@ outside it.
   one typed last (tmux's `window-size latest`), so the other shows it smaller
   or larger until you type there.
 - A sandbox's network request runs no hook, so Corral reads it off the
-  screen (tested with Claude Code 2.1.340). If a later release changes how
+  screen (tested with Claude Code 2.1.354). If a later release changes how
   it looks, the buttons stop appearing and it has to be answered in the
   terminal.
 - "Only when I am away from the Mac" goes by the last key press or mouse
