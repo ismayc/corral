@@ -81,3 +81,12 @@ test('a window handed a prompt is marked summoned, new or typed into, and a refu
   assert.equal(r.status, 200);
   assert.ok(r.json.existing.summoned >= before);
 }));
+
+test('a quiet prompt starts the work and leaves the window in the bottom bar', () => withServer({}, async (c, req) => {
+  let r = await req('POST', '/api/sessions', { body: { cwd: c.home, space: 'sp-1', agent: 'claude', prompt: 'go', quiet: true } });
+  assert.deepEqual([r.status, r.json.summoned], [201, 0]);
+  const s = c.srv.createSession(c.home, 'proj', 'sp-3');
+  c.claude(s, { status: 'idle' });
+  r = await req('POST', '/api/sessions', { body: { cwd: c.home, space: 'sp-3', prompt: 'go', quiet: true } });
+  assert.deepEqual([r.status, r.json.typed, r.json.existing.summoned], [200, true, 0]);
+}));

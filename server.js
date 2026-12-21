@@ -3132,17 +3132,18 @@ const server = http.createServer(async (req, res) => {
     const existing = space && [...sessions.values()].find((x) => !x.exited && (x.space === space || (!x.space && body.cwd && x.cwd === body.cwd)));
     // With an opening prompt, the window that is already open gets the prompt typed into its Claude Code.
     // A window handed a task is marked `summoned` (when), and the Mac's page brings it into view at once
-    // rather than leaving it in the bottom bar, since the task was sent there to be worked on now.
+    // rather than leaving it in the bottom bar, since the task was sent there to be worked on now. A job
+    // that starts work nobody asked to watch sends `quiet`, and its window waits in the bottom bar.
     const prompt = cleanPrompt(body.prompt);
     if (existing && prompt) {
       const { status, ...r } = typePrompt(existing, prompt);
-      if (r.typed) existing.summoned = Date.now();
+      if (r.typed && body.quiet !== true) existing.summoned = Date.now();
       return send(res, status, { ...r, existing: publicSession(existing) });
     }
     if (existing) return send(res, 409, { error: 'this space already has a window', existing: publicSession(existing) });
     try {
       const s = createSession(body.cwd, body.label, space, typeof body.agent === 'string' ? body.agent : null, null, prompt);
-      if (prompt) s.summoned = Date.now();
+      if (prompt && body.quiet !== true) s.summoned = Date.now();
       // Which program a new window got, and from where: on November 26, 2026 three windows opened as plain
       // shells, and nothing showed whether the page had asked for one.
       console.log(`opened ${s.label} from ${access.remote ? 'another device' : 'this Mac'}: ${AGENTS[body.agent] || 'a plain shell'}`);

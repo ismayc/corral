@@ -5,6 +5,10 @@ in `package.json`.
 
 ## Unreleased
 
+- **A script can start a Claude window without bringing it into view.** Send
+  `"quiet": true` with the prompt to `POST /api/sessions`, and the window
+  waits in the bottom bar.
+
 - **A notification when a scheduled Claude job starts to fail,** on this Mac
   or another one in `job-hosts`: once, and again only after a run of it has
   worked. Until now the Jobs panel showed a failure only when you opened it.
