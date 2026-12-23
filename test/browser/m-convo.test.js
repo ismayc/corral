@@ -710,6 +710,34 @@ test('background agents show as one line under the status lines, and Stop asks t
   assert.equal(p.$('#agentsbtn').hidden, true);
 });
 
+test('Claude Code\'s suggested prompt shows above the status lines, and a tap puts it in the message box', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let suggestion = 'open the page';
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': () => ({ items: [], statusLines: ['  mode'], suggestion }) } });
+  await p.openWin('a');
+  await settle();
+  assert.equal(p.$('#suggestbtn').hidden, false);
+  assert.equal(p.text('#suggestbtn'), 'Suggested: open the page');
+  assert.equal(p.$('#suggestbtn').nextElementSibling.id, 'statusline');
+  p.$('#suggestbtn').click();
+  assert.equal(p.$('#msg').value, 'open the page');
+  assert.equal(p.api.called('POST', '/api/sessions/a/key').length, 0); // nothing sent to Claude yet
+  // Gone once Claude Code stops drawing it; a tap then leaves the message box alone.
+  suggestion = undefined;
+  p.$('#msg').value = 'mine';
+  mock.timers.tick(3000);
+  await settle();
+  assert.equal(p.$('#suggestbtn').hidden, true);
+  p.$('#suggestbtn').click();
+  assert.equal(p.$('#msg').value, 'mine');
+});
+
+test('the suggestion row does nothing outside Chat', async () => {
+  const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
+  p.$('#suggestbtn').click();
+  assert.equal(p.$('#msg').value, '');
+});
+
 test('the agents button does nothing outside Chat', async () => {
   const p = await phone([A()], { routes: { 'GET /api/sessions/a/conversation': { items: [] } } });
   p.$('#agentsbtn').click();

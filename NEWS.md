@@ -5,6 +5,10 @@ in `package.json`.
 
 ## Unreleased
 
+- **Phone Chat shows Claude Code's suggested next prompt,** the dim text in
+  its input box, on a line above the status lines. Tap it to put it in the
+  message box, to edit or send. Until now only the terminal showed it.
+
 - **A script can start a Claude window without bringing it into view.** Send
   `"quiet": true` with the prompt to `POST /api/sessions`, and the window
   waits in the bottom bar.

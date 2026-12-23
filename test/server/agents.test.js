@@ -94,6 +94,7 @@ test('the conversation lists the agents but not main, and POST agents stops one 
   sim(c, s);
   const conv = await req('GET', `/api/sessions/${s.id}/conversation`);
   assert.deepEqual(conv.json.agents, [A, B]);
+  assert.equal(conv.json.suggestion, ''); // nothing dim in this screen's input box
   const r = await req('POST', `/api/sessions/${s.id}/agents`, { body: { text: 'gone' } });
   assert.deepEqual([r.status, r.json], [404, { error: 'no such agent on the screen' }]);
   const bad = await req('POST', `/api/sessions/${s.id}/agents`, { body: { text: 5 } });

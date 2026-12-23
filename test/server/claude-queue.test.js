@@ -30,6 +30,15 @@ test('inputDraft reads typed text, skips Claude Code\'s dim suggestion, and is n
   assert.equal(q.inputDraft(null), null);
 });
 
+test('inputSuggestion reads Claude Code\'s dim suggestion only when nothing is typed', () => {
+  assert.equal(q.inputSuggestion(box('\x1b[39m❯\xa0\x1b[2mopen the page\x1b[0m')), 'open the page');
+  assert.equal(q.inputSuggestion(box('\x1b[39m❯ \x1b[2mcommit and\x1b[0m', '\x1b[2m  push\x1b[0m')), 'commit and push');
+  assert.equal(q.inputSuggestion(box('\x1b[38;5;246m❯\xa0\x1b[39m')), '');
+  assert.equal(q.inputSuggestion(box('\x1b[39m❯ typed \x1b[2mdim rest\x1b[0m')), '');
+  assert.equal(q.inputSuggestion(box('no prompt mark here')), '');
+  assert.equal(q.inputSuggestion(null), '');
+});
+
 test('cleanText makes one line of at most 4000 characters, or null', () => {
   assert.equal(q.cleanText('  a\nb\t c  '), 'a b c');
   assert.equal(q.cleanText('x'.repeat(5000)).length, 4000);

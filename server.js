@@ -1203,6 +1203,8 @@ function conversation(s) {
     // What Claude is doing now, with its timer, while it works (a compact included).
     step: screen && c.status === 'busy' ? screenSpinner(screen) : null,
     agents: screen ? screenAgents(screen).filter((a) => a.text !== 'main').map((a) => a.text) : [],
+    // Claude Code's dim suggested next prompt, which Chat offers to put in the message box.
+    suggestion: screen ? queueLib.inputSuggestion(screenLines(s.id, true)) : '',
   };
 }
 

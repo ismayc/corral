@@ -1245,6 +1245,7 @@ function renderView() {
     convo = { id: current.info.id, timer: setInterval(loadConvo, 3000), sig: '', drawn: false };
     $('#chat').replaceChildren(h('div', { class: 'note' }, 'Loading…'));
     $('#statusline').hidden = true;
+    $('#suggestbtn').hidden = true;
     loadConvo();
   } else if (!chat) stopConvo();
 }
@@ -1271,6 +1272,11 @@ async function loadConvo() {
   const indent = Math.min(...lines.map((l) => l.match(/^ */)[0].length));
   $('#statusline').textContent = lines.map((l) => l.slice(indent)).join('\n');
   $('#statusline').hidden = !lines.length;
+  // Claude Code's suggested next prompt, drawn dim in its input box. A tap puts it in the message box to edit or
+  // send; the Use suggestion key still sends it at once.
+  c.suggestion = r.suggestion || '';
+  $('#suggestbtn').replaceChildren(h('b', {}, 'Suggested: '), c.suggestion);
+  $('#suggestbtn').hidden = !c.suggestion;
   c.agents = r.agents || [];
   $('#agentsbtn').textContent = `${c.agents.length} agent${c.agents.length === 1 ? '' : 's'} in the background ›`;
   $('#agentsbtn').hidden = !c.agents.length;
@@ -1290,6 +1296,7 @@ async function loadConvo() {
 // Subagents Claude Code lists under its status lines, each with Stop, which the Mac does by selecting the row
 // and pressing x, as a person would (server.js stopAgent). A stopped agent stays listed until cleared there.
 $('#agentsbtn').onclick = () => showAgents();
+$('#suggestbtn').onclick = () => { if (convo?.suggestion) { msg.value = convo.suggestion; grow(); msg.focus(); } };
 function showAgents() {
   const c = convo;
   if (!c) return;

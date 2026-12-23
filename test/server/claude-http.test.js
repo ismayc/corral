@@ -205,7 +205,13 @@ test('GET /api/sessions/:id/conversation returns the conversation, or why there 
   assert.deepEqual([empty.status, empty.json.items], [200, []]);
   c.transcript(id, [{ type: 'user', timestamp: 't', message: { content: 'hi' } }]);
   const r = await req('GET', url);
-  assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [], step: null, agents: [] }]);
+  assert.deepEqual([r.status, r.json], [200, { items: [{ who: 'you', text: 'hi', at: 't' }], cut: false, claude: 'idle', statusLines: [], step: null, agents: [], suggestion: '' }]);
+  // Claude Code's dim suggested next prompt in an empty input box goes along, for Chat to offer.
+  const R = '─'.repeat(40);
+  c.screen(s, ['⏺ Done.', R, '\x1b[39m❯\xa0\x1b[2mopen the page\x1b[0m', R, '  status'].join('\n'));
+  assert.equal((await req('GET', url)).json.suggestion, 'open the page');
+  c.screen(s, null); // a screen that cannot be read has no suggestion
+  assert.equal((await req('GET', url)).json.suggestion, '');
 }));
 
 // An assistant line with a SendUserFile call, as Claude Code writes it.
