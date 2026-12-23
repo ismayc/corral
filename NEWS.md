@@ -7,7 +7,8 @@ in `package.json`.
 
 - **Right-click a folder in a file tree to open it in Finder,** in the Mac
   page's sidebar and in a pop-out's file panel. Until now only files had a
-  right-click menu.
+  right-click menu. A space's right-click (⋯) menu also has Open in Finder,
+  for its project folder.
 
 - **Phone Chat shows Claude Code's suggested next prompt,** the dim text in
   its input box, on a line above the status lines. Tap it to put it in the

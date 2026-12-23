@@ -732,6 +732,10 @@ function catMenu(list, anchor) {
   }
   if (list.length === 1) {
     m.append(Object.assign(document.createElement('div'), { className: 'msep' }));
+    const finder = document.createElement('button');
+    finder.textContent = 'Open in Finder';
+    finder.onclick = () => { closeMenu(); openFolder(list[0].id, '', list[0].label); };
+    m.append(finder);
     const past = document.createElement('button');
     past.textContent = 'Past conversations…';
     past.onclick = (e) => { e.stopPropagation(); historyPanel(m, list[0]); };
@@ -951,6 +955,12 @@ async function openWithMenu(space, rel, anchor, problem) {
   m.querySelector('button')?.focus();
 }
 
+// Opens a folder of a space's project in Finder; rel '' is the project folder itself.
+async function openFolder(space, rel, name) {
+  const r = await api('/api/open-folder', { method: 'POST', body: { space, path: rel } }).catch(() => null);
+  toast(r?.ok ? `Opened ${name} in Finder.` : r?.error || 'Could not reach Corral.');
+}
+
 // The right-click menu of a folder in a file tree.
 function folderMenu(space, rel, name, anchor) {
   closeMenu();
@@ -961,11 +971,7 @@ function folderMenu(space, rel, name, anchor) {
   head.textContent = name;
   const b = document.createElement('button');
   b.textContent = 'Open in Finder';
-  b.onclick = async () => {
-    closeMenu();
-    const r = await api('/api/open-folder', { method: 'POST', body: { space, path: rel } }).catch(() => null);
-    toast(r?.ok ? `Opened ${name} in Finder.` : r?.error || 'Could not reach Corral.');
-  };
+  b.onclick = () => { closeMenu(); openFolder(space, rel, name); };
   m.append(head, b);
   document.body.append(m);
   m.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - 288))}px`;

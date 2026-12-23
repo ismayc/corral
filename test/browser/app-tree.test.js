@@ -161,3 +161,13 @@ test('right-clicking a folder offers to open it in Finder, and says how that wen
   await flush();
   assert.equal(p.toast(), 'Could not reach Corral.');
 });
+
+test("a space's ⋯ menu opens its project folder in Finder", async () => {
+  const p = await start({ routes: routes({ 'POST /api/open-folder': { ok: true } }) });
+  p.row('alpha').querySelector('.more').click();
+  p.$$('.catmenu button').find((b) => b.textContent === 'Open in Finder').click();
+  assert.equal(p.$('.catmenu'), null);
+  await flush();
+  assert.deepEqual(p.api.called('POST', '/api/open-folder')[0].body, { space: 'alpha', path: '' });
+  assert.equal(p.toast(), 'Opened alpha in Finder.');
+});
