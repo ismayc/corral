@@ -78,6 +78,11 @@ async function fillTree(box, rel) {
         ic.textContent = opening ? '▾' : '▸';
         if (opening) fillTree(kids, path); else kids.replaceChildren();
       };
+      row.title = 'Click to show its files. Right-click to open it in Finder.';
+      row.oncontextmenu = (ev) => {
+        ev.preventDefault();
+        showMenu(e.name, [['Open in Finder', () => openFolder(path)]], ev.clientX, ev.clientY);
+      };
     } else {
       row.title = 'Click to open in a tab. Right-click for more.';
       row.onclick = () => openTab(path);
@@ -103,6 +108,12 @@ async function openOnMac(rel, app) {
   } catch { r = { error: 'Could not reach Corral.' }; }
   if (r.view) return openTab(rel);
   toast(r.ok ? `Opened ${nameOf(rel)} in ${r.app}.` : `Could not open ${nameOf(rel)}: ${r.error}`);
+}
+
+async function openFolder(rel) {
+  let r;
+  try { r = await getJson('/api/open-folder', { method: 'POST', body: { window: id, path: rel } }); } catch { r = { error: 'Could not reach Corral.' }; }
+  toast(r.ok ? `Opened ${nameOf(rel)} in Finder.` : `Could not open ${nameOf(rel)}: ${r.error}`);
 }
 
 // ---- Tabs. A tab is {rel, kind, shown, error, v}; `shown` is the file as last read, `v` makes an image load again.

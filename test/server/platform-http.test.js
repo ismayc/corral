@@ -296,6 +296,29 @@ test('POST /api/open opens a file, remembers a chosen app, and asks when it has 
   assert.deepEqual([refused.status, refused.json.error], [400, 'that app does not open this file']);
 });
 
+test('POST /api/open-folder opens a folder of the project, or the project itself, in Finder and nothing outside it', async (t) => {
+  const root = realTmp();
+  const outside = realTmp();
+  writeFile(path.join(root, 'src/deep/a.js'), '');
+  fs.writeFileSync(path.join(root, 'file.txt'), '');
+  fs.symlinkSync(outside, path.join(root, 'escape'));
+  let fail = false;
+  const { req, herdr, opened } = await world(t, { exec: { open: (args) => { if (fail) throw new Error('no'); opened.push(args); return ''; } } });
+  herdr.snap = { workspaces: [{ workspace_id: 'w1', label: 'W' }], panes: [{ workspace_id: 'w1', cwd: root }] };
+  const open = (body) => req('POST', '/api/open-folder', { body: { space: 'w1', ...body } });
+
+  assert.deepEqual([(await open({ path: 'src/deep' })).status, opened.at(-1)], [200, ['-a', 'Finder', path.join(root, 'src/deep')]]);
+  assert.deepEqual((await open({ path: '' })).json, { ok: true });
+  assert.deepEqual(opened.at(-1), ['-a', 'Finder', root]);
+  for (const p of ['file.txt', 'escape', '..', '/tmp', 'missing', 'a\0b', 7]) {
+    assert.deepEqual([(await open({ path: p })).status, (await open({ path: p })).json.error], [404, 'no such folder in this project'], String(p));
+  }
+  assert.equal((await req('POST', '/api/open-folder', { body: { space: 'nope', path: 'src' } })).status, 404);
+  assert.equal((await req('POST', '/api/open-folder', { raw: '{nope' })).status, 400);
+  fail = true;
+  assert.deepEqual([(await open({ path: 'src' })).status, (await open({ path: 'src' })).json], [502, { error: 'macOS could not open it' }]);
+});
+
 test('POST /api/open with Corral as the app opens nothing on the Mac, and only for markdown', async (t) => {
   const root = realTmp();
   fs.writeFileSync(path.join(root, 'notes.md'), '# Hi');

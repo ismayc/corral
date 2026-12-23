@@ -951,6 +951,29 @@ async function openWithMenu(space, rel, anchor, problem) {
   m.querySelector('button')?.focus();
 }
 
+// The right-click menu of a folder in a file tree.
+function folderMenu(space, rel, name, anchor) {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'catmenu';
+  const head = document.createElement('div');
+  head.className = 'mhead';
+  head.textContent = name;
+  const b = document.createElement('button');
+  b.textContent = 'Open in Finder';
+  b.onclick = async () => {
+    closeMenu();
+    const r = await api('/api/open-folder', { method: 'POST', body: { space, path: rel } }).catch(() => null);
+    toast(r?.ok ? `Opened ${name} in Finder.` : r?.error || 'Could not reach Corral.');
+  };
+  m.append(head, b);
+  document.body.append(m);
+  m.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - 288))}px`;
+  m.style.top = `${Math.max(8, Math.min(anchor.y + 4, innerHeight - m.offsetHeight - 8))}px`;
+  openMenu = m;
+  b.focus();
+}
+
 function renameCategory(c, h) {
   const inp = document.createElement('input');
   inp.value = c.name;
@@ -1204,6 +1227,8 @@ async function fillTree(box, spaceId, rel) {
       kids.style.paddingLeft = '14px';
       box.append(kids);
       const childRel = rel ? `${rel}/${e.name}` : e.name;
+      row.title = 'Click to show its files. Right-click to open it in Finder.';
+      row.oncontextmenu = (ev) => { ev.preventDefault(); folderMenu(spaceId, childRel, e.name, { x: ev.clientX, y: ev.clientY }); };
       row.onclick = () => {
         const open = kids.childNodes.length > 0;
         kids.textContent = '';

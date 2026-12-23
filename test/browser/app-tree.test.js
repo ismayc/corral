@@ -129,3 +129,35 @@ test('right-clicking a file always asks, at the pointer', async () => {
   assert.equal(menu.style.top, '304px');
   assert.equal(p.api.called('POST', '/api/open').length, 0);
 });
+
+test('right-clicking a folder offers to open it in Finder, and says how that went', async () => {
+  let reply = { ok: true };
+  const p = await start({ storage: { 'corral.expanded': ['alpha'] }, routes: routes({ 'POST /api/open-folder': () => reply }) });
+  await flush();
+  const src = tree(p).querySelector('.node.dir');
+  assert.equal(src.title, 'Click to show its files. Right-click to open it in Finder.');
+  const ev = fire(src, 'contextmenu', { clientX: 500, clientY: 300 });
+  assert.ok(ev.defaultPrevented);
+  const menu = p.$('.catmenu');
+  assert.deepEqual([menu.querySelector('.mhead').textContent, menu.querySelector('button').textContent], ['src', 'Open in Finder']);
+  assert.deepEqual([menu.style.left, menu.style.top, p.doc.activeElement.textContent], ['500px', '304px', 'Open in Finder']);
+  menu.querySelector('button').click();
+  assert.equal(p.$('.catmenu'), null);
+  await flush();
+  assert.deepEqual(p.api.called('POST', '/api/open-folder')[0].body, { space: 'alpha', path: 'src' });
+  assert.equal(p.toast(), 'Opened src in Finder.');
+
+  reply = p.api.reply(502, { error: 'macOS could not open it' });
+  fire(src, 'contextmenu', { clientX: 5000, clientY: 5000 });
+  assert.equal(p.$('.catmenu').style.left, `${p.window.innerWidth - 288}px`);
+  p.$('.catmenu button').click();
+  await flush();
+  assert.equal(p.toast(), 'macOS could not open it');
+
+  reply = new Error('down');
+  fire(src, 'contextmenu', { clientX: 0, clientY: 0 });
+  assert.deepEqual([p.$('.catmenu').style.left, p.$('.catmenu').style.top], ['8px', '8px']);
+  p.$('.catmenu button').click();
+  await flush();
+  assert.equal(p.toast(), 'Could not reach Corral.');
+});

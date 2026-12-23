@@ -882,3 +882,29 @@ test('a file dropped outside the terminal is caught, so the browser does not ope
   await p.tick(10);
   assert.equal(p.api.called('GET', '/api/locate').length, 0);
 });
+
+test('right-click on a folder offers Finder, and says how that went', async () => {
+  let reply = { ok: true };
+  const p = await pop({ routes: { 'POST /api/open-folder': () => reply } });
+  assert.equal(p.node('docs').title, 'Click to show its files. Right-click to open it in Finder.');
+  const ev = fire(p.node('docs'), 'contextmenu', { clientX: 10, clientY: 20 });
+  assert.ok(ev.defaultPrevented);
+  assert.deepEqual([p.$('.menu .mhead').textContent, p.$$('.menu button').map((b) => b.textContent)], ['docs', ['Open in Finder']]);
+  p.$('.menu button').click();
+  await settle();
+  assert.deepEqual(p.api.called('POST', '/api/open-folder')[0].body, { window: 'w1', path: 'docs' });
+  assert.equal(p.toast(), 'Opened docs in Finder.');
+  assert.equal(p.$('.menu'), null);
+
+  reply = { __reply: true, status: 404, body: { error: 'no such folder in this project' } };
+  fire(p.node('docs'), 'contextmenu', { clientX: 10, clientY: 20 });
+  p.$('.menu button').click();
+  await settle();
+  assert.equal(p.toast(), 'Could not open docs: no such folder in this project');
+
+  reply = new Error('down');
+  fire(p.node('docs'), 'contextmenu', { clientX: 10, clientY: 20 });
+  p.$('.menu button').click();
+  await settle();
+  assert.equal(p.toast(), 'Could not open docs: Could not reach Corral.');
+});

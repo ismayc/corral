@@ -2729,6 +2729,22 @@ function fileUnder(root, rel) {
   } catch { return null; }
 }
 
+// The same for a folder of the project, or the project folder itself when rel is ''.
+function dirUnder(root, rel) {
+  if (!root || typeof rel !== 'string' || rel.includes('\0') || path.isAbsolute(rel)) return null;
+  try {
+    const realRoot = fs.realpathSync(root);
+    const dir = fs.realpathSync(path.join(realRoot, rel));
+    if ((dir !== realRoot && !dir.startsWith(realRoot + path.sep)) || !fs.statSync(dir).isDirectory()) return null;
+    return dir;
+  } catch { return null; }
+}
+
+// Opens a folder in a Finder window. "-a Finder" keeps a bundle folder (Foo.app) from launching.
+function openFolder(dir) {
+  return new Promise((resolve) => cp.execFile('open', ['-a', 'Finder', dir], { timeout: 10000 }, (err) => resolve(err ? { status: 502, error: 'macOS could not open it' } : { status: 200, ok: true })));
+}
+
 function appsFor(file) {
   return new Promise((resolve) => {
     cp.execFile('osascript', ['-l', 'JavaScript', APPS_SCRIPT, file], { timeout: 10000 }, (err, out) => {
@@ -3106,6 +3122,16 @@ const server = http.createServer(async (req, res) => {
     if (!r.ok && !body.app && openWith.has(kind)) return send(res, 200, { needsChoice: true, error: r.error }); // a saved app that is gone
     const { status, ...result } = r;
     return send(res, status, { ...result, kind, app: appName(app), remembered: openWith.get(kind) === app });
+  }
+  // Opens a folder of the project in Finder: the right-click menu of a folder in a file tree.
+  if (url.pathname === '/api/open-folder' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body) return send(res, 400, { error: 'bad json' });
+    const get = (k) => (typeof body[k] === 'string' ? body[k] : null);
+    const dir = dirUnder(await askedRoot({ get }), get('path'));
+    if (!dir) return send(res, 404, { error: 'no such folder in this project' });
+    const { status, ...result } = await openFolder(dir);
+    return send(res, status, result);
   }
   if (url.pathname === '/api/save' && req.method === 'POST') {
     const body = await readJson(req, SAVE_BODY_MAX);

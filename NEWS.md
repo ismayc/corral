@@ -5,6 +5,10 @@ in `package.json`.
 
 ## Unreleased
 
+- **Right-click a folder in a file tree to open it in Finder,** in the Mac
+  page's sidebar and in a pop-out's file panel. Until now only files had a
+  right-click menu.
+
 - **Phone Chat shows Claude Code's suggested next prompt,** the dim text in
   its input box, on a line above the status lines. Tap it to put it in the
   message box, to edit or send. Until now only the terminal showed it.
