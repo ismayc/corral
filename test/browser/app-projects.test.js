@@ -80,9 +80,9 @@ test('a search shows matching inactive projects even when the list is folded', a
   assert.equal(p.$$('#inactive .proj').length, 0);
 });
 
-test('Reopen asks herdr for a space and reloads the sidebar', async () => {
-  const p = await start({ routes: { 'GET /api/projects': { projects: [proj('one')] }, 'POST /api/projects/reopen': { ok: true } } });
-  p.api.routes['GET /api/herdr'] = { available: true, spaces: [space('one')] };
+test('Reopen asks herdr for a space, reloads the sidebar, and opens the space\'s window at once', async () => {
+  const p = await start({ routes: { 'GET /api/projects': { projects: [proj('one')] }, 'POST /api/projects/reopen': { ok: true }, 'POST /api/sessions': (req) => ({ id: 'w1', label: req.body.label, space: req.body.space, cwd: req.body.cwd }) } });
+  p.api.routes['GET /api/herdr'] = { available: true, spaces: [space('one', { root: '/Users/me/old/one' })] };
   p.api.routes['GET /api/projects'] = { projects: [proj('one', { open: true })] };
   const re = p.$('#inactive .proj button');
   assert.equal(re.title, 'Create a herdr space for this folder');
@@ -93,6 +93,24 @@ test('Reopen asks herdr for a space and reloads the sidebar', async () => {
   assert.deepEqual(p.api.called('POST', '/api/projects/reopen')[0].body, { root: '/Users/me/old/one' });
   assert.deepEqual(p.rowNames(), ['one']);
   assert.equal(p.$('#inactive').textContent, '');
+  assert.deepEqual(p.api.called('POST', '/api/sessions').map((c) => c.body), [{ cwd: '/Users/me/repos/one', label: 'one', space: 'one', agent: 'claude' }]);
+});
+
+test('Reopen from a search empties the search, and a space that does not show up opens nothing', async () => {
+  const p = await start({ routes: { 'GET /api/projects': { projects: [proj('one'), proj('two')] }, 'POST /api/projects/reopen': { ok: true }, 'POST /api/sessions': (req) => ({ id: 'w1', label: req.body.label, space: req.body.space, cwd: req.body.cwd }) } });
+  p.$('#filter').value = 'one';
+  fire(p.$('#filter'), 'input');
+  p.api.routes['GET /api/herdr'] = { available: true, spaces: [space('one', { root: '/Users/me/old/one' })] };
+  p.$('#inactive .proj button').click();
+  await flush();
+  assert.equal(p.$('#filter').value, '');
+  assert.equal(p.api.called('POST', '/api/sessions').length, 1);
+  p.api.routes['GET /api/projects'] = { projects: [proj('one', { open: true }), proj('two')] };
+  await flush();
+  p.api.routes['GET /api/herdr'] = { available: true, spaces: [space('one', { root: '/Users/me/old/one' })] };
+  [...p.$$('#inactive .proj')].find((r) => r.querySelector('.name').textContent === 'two').querySelector('button').click();
+  await flush();
+  assert.equal(p.api.called('POST', '/api/sessions').length, 1, 'herdr did not list the space yet');
 });
 
 test('a failed Reopen says Failed and gives the reason on hover', async () => {

@@ -1516,7 +1516,12 @@ function renderInactiveList(box, q, others) {
       re.disabled = true; re.textContent = '...';
       const res = await api('/api/projects/reopen', { method: 'POST', body: { root: p.root } });
       if (res.error) { re.textContent = 'Failed'; re.title = res.error; nm.title = res.error; return; }
-      loadSpaces();
+      // Opens the new space at once, as a click on its row does (asked for on December 24, 2026).
+      await loadSpaces();
+      const s = spaces.find((x) => x.root === p.root);
+      if (!s) return;
+      if ($('#filter').value) clearFilter(false);
+      spawn(s.cwd, s.label, s.id, $('#agent').value);
     };
     if (p.until) { box.append(untilRow(r, nm, when, re, p.until)); continue; }
     const fg = document.createElement('button'); fg.textContent = '×'; fg.title = 'Forget this project (removes it from the ledger only)';

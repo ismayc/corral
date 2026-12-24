@@ -16,6 +16,9 @@ in `package.json`.
   the space opens again with its conversation resumed. A new name that the
   folder has already changes only the space's name.
 
+- **Reopen in Inactive projects opens the space's window too,** as a click
+  on its row does. Until now it only made the space.
+
 - **Right-click a folder in a file tree to open it in Finder,** in the Mac
   page's sidebar and in a pop-out's file panel. Until now only files had a
   right-click menu. A space's right-click (⋯) menu also has Open in Finder,
