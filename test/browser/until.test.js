@@ -27,7 +27,7 @@ const pick = (p, text) => p.$$('.catmenu button').find((b) => b.textContent === 
 test('the space menu closes a space until a day and time, 08:00 tomorrow unless changed', async () => {
   const p = await mac({ 'POST /api/until': (req) => ({ ...ITEM({ label: 'a' }), at: req.body.at }) });
   p.row('a').querySelector('.more').click();
-  assert.deepEqual(menuButtons(p).slice(-3), ['Past conversations…', 'Close until a date…', 'Close space…']);
+  assert.deepEqual(menuButtons(p).slice(-4), ['Past conversations…', 'Rename space…', 'Close until a date…', 'Close space…']);
   pick(p, 'Close until a date…');
   assert.equal(p.$('.catmenu .mhead').textContent, 'Close a until…');
   const [day, time] = p.$$('.catmenu .tuntil input');

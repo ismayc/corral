@@ -5,6 +5,17 @@ in `package.json`.
 
 ## Unreleased
 
+- **Rename a space and its folder** from the space's right-click (⋯) menu on
+  the Mac page: Rename space…. Check shows what stops the rename (a folder of
+  that name, Claude at work, Claude Code running in the folder outside the
+  space's window) and what is worth knowing (a `.venv` that names the old
+  path, programs still running in the folder). A private GitHub repo with
+  the folder's name gets a box to rename it too. The space closes, the
+  folder moves, Claude Code's memory and conversations for the project
+  (`~/.claude/projects`) and its `~/.claude.json` settings move with it, and
+  the space opens again with its conversation resumed. A new name that the
+  folder has already changes only the space's name.
+
 - **Right-click a folder in a file tree to open it in Finder,** in the Mac
   page's sidebar and in a pop-out's file panel. Until now only files had a
   right-click menu. A space's right-click (⋯) menu also has Open in Finder,

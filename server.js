@@ -31,6 +31,7 @@ const batteryLib = require('./lib/battery');
 const hooksLib = require('./lib/hooks');
 const { createAskStore } = require('./lib/hookask');
 const transcriptsLib = require('./lib/transcripts');
+const renameLib = require('./lib/rename');
 const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
 const { summarize } = require('./lib/summary');
@@ -2566,7 +2567,7 @@ async function createProject(name) {
 // is made for the new folder, the Corral windows of the old space move to it, and the old space is closed.
 // A space whose name was not the folder's name keeps its name. The ledger entry, the category, the TO-DO
 // and Later lists, and the spaces closed until a date all move to the new folder.
-async function renameProject(from, to) {
+async function renameProject(from, to, newLabel) {
   const abs = (p) => typeof p === 'string' && path.isAbsolute(p) && p.length < 1024;
   if (!abs(from) || !abs(to) || from === to) return { status: 400, error: 'from and to must be two different absolute paths' };
   const entry = ledger.get(from);
@@ -2575,7 +2576,7 @@ async function renameProject(from, to) {
   try { if (!fs.statSync(to).isDirectory()) throw new Error('not a folder'); } catch { return { status: 410, error: 'the new folder does not exist; move the folder first' }; }
   const snap = await herdrSnapshot(); // this can add the new folder to the ledger, when herdr followed it
   if (!snap.available) return { status: 502, error: 'herdr not reachable' };
-  const label = entry.label === path.basename(from) ? path.basename(to) : entry.label;
+  const label = newLabel || (entry.label === path.basename(from) ? path.basename(to) : entry.label);
   const followed = snap.spaces.find((s) => s.root === to);
   const old = followed ? null : snap.spaces.find((s) => s.root === from);
   const herdr = (args) => new Promise((resolve) => cp.execFile(HERDR, args, { timeout: 10000 }, (err) => resolve(!err)));
@@ -2612,6 +2613,179 @@ async function renameProject(from, to) {
   await herdrSnapshot(); // refreshes the ledger's open set
   console.log(`renamed project ${from} to ${to} (${moved.length} window(s)${space ? `, space ${space}` : ''})`);
   return { status: 200, ok: true, label, space, windows: moved.length, ...(warning && { warning }) };
+}
+
+// Rename space… on the Mac page (lib/rename.js): gives a space a new name and its folder the same name, in the
+// same parent folder. renamePlan is the dialog's look ahead (what blocks it, what is worth knowing, and the
+// GitHub repo it could rename too); renameSpace does it. Claude Code writes its conversation by path, so the
+// space closes first (as Close space… does), then the folder, its ~/.claude/projects folders, and its
+// ~/.claude.json entries move, renameProject moves the ledger, the category, the lists, and "closed until"
+// items, and the space opens again with each conversation resumed in it.
+const GH_BIN = process.env.CORRAL_GH_BIN || 'gh';
+const GH_ENV = () => cleanEnv({ PATH: `${process.env.PATH}:/opt/homebrew/bin:/usr/local/bin` }); // a Dock start has a bare PATH
+const CLAUDE_JSON = () => path.join(os.homedir(), '.claude.json');
+const RENAME_SETTLE_MS = Number(process.env.CORRAL_RENAME_SETTLE_MS ?? 2000); // then ~/.claude.json is checked again
+const SHELL_NAMES = new Set(['zsh', '-zsh', 'bash', '-bash', 'sh', 'fish', 'tmux', 'login', 'herdr', 'claude', 'caffeinate']);
+const runProgram = (file, args, opts = {}) => new Promise((resolve) => {
+  cp.execFile(file, args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024, env: cleanEnv(), ...opts }, (err, out, errOut) => {
+    resolve({ ok: !err, out: String(out || '').trim(), err: String(errOut || err?.message || '').trim() });
+  });
+});
+const alivePid = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const inFolder = (p, root) => typeof p === 'string' && (p === root || p.startsWith(`${root}/`));
+
+// The live Claude Code instances whose folder is the project or inside it, from their session files.
+function claudesIn(root) {
+  let names = [];
+  try { names = fs.readdirSync(path.join(CLAUDE_DIR, 'sessions')).filter((n) => /^\d+\.json$/.test(n)); } catch { return []; }
+  return names.map((n) => readJsonFile(path.join(CLAUDE_DIR, 'sessions', n)))
+    .filter((d) => d && Number(d.pid) > 0 && inFolder(d.cwd, root) && alivePid(Number(d.pid)))
+    .map((d) => ({ pid: Number(d.pid), sessionId: d.sessionId, name: d.name || null }));
+}
+
+// Programs, not shells and not Claude Code, whose working folder is in the project. They keep running after
+// the move, in the moved folder, but a path they hold to the old name stops working. Report only. A program
+// under one of the Claude Codes that close, or in a herdr pane, ends with the space, so it is left out (the
+// first live check, December 24, 2026, listed the tail and printf of a pane's shell start).
+async function programsIn(root, closing) {
+  const r = await runProgram('lsof', ['-a', '-d', 'cwd', '-Fpcn', '-u', String(process.getuid())], { timeout: 15000 });
+  const tree = await runProgram('ps', ['-axo', 'pid=,ppid=,comm='], { timeout: 5000 });
+  const parent = new Map();
+  const named = new Map();
+  for (const line of tree.out.split('\n')) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
+    if (m) { parent.set(Number(m[1]), Number(m[2])); named.set(Number(m[1]), path.basename(m[3])); }
+  }
+  const ends = (pid) => {
+    for (let p = pid, i = 0; p > 1 && i < 64; p = parent.get(p), i++) if (closing.has(p) || named.get(p) === 'herdr') return true;
+    return false;
+  };
+  const hits = [];
+  let pid = null;
+  let cmd = '';
+  for (const line of r.out.split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1));
+    else if (line[0] === 'c') cmd = line.slice(1);
+    else if (line[0] === 'n' && pid && inFolder(line.slice(1), root) && !SHELL_NAMES.has(cmd) && !ends(pid)) hits.push(`${cmd} (pid ${pid})`);
+  }
+  return [...new Set(hits)];
+}
+
+// What a rename to `name` would do, and what stops it.
+async function renamePlan(id, name) {
+  if (typeof id !== 'string' || typeof name !== 'string') return { status: 400, error: 'bad json' };
+  name = name.trim();
+  if (!renameLib.NAME_OK.test(name)) return { status: 400, error: 'A name uses letters, digits, dots, dashes, and underscores, and starts with a letter or digit.' };
+  const snap = await herdrSnapshot();
+  if (!snap.available) return { status: 502, error: 'herdr not reachable' };
+  const sp = snap.spaces.find((s) => s.id === id);
+  if (!sp) return { status: 404, error: 'no such space' };
+  const root = sp.root;
+  if (!root || !path.isAbsolute(root) || !fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) return { status: 409, error: 'this space has no project folder' };
+  if (root === os.homedir() || path.dirname(root) === root) return { status: 409, error: 'Corral does not rename your home folder' };
+  const to = path.join(path.dirname(root), name);
+  if (to === root && sp.label === name) return { status: 400, error: `It is called ${name} already.` };
+  const blockers = [];
+  const notes = [];
+  // On a Mac's disk a new name that differs only in capitals is the same folder, which a rename can change.
+  if (to !== root && to.toLowerCase() !== root.toLowerCase() && fs.existsSync(to)) blockers.push(`A folder ${to} exists already.`);
+  const windows = [...sessions.values()].filter((s) => !s.exited && s.space === id);
+  const claudes = windows.map((s) => windowClaude(s)).filter(Boolean);
+  if (claudes.some((c) => c.status === 'busy')) blockers.push('Claude is working in this space. Rename it when Claude waits for you.');
+  const mine = new Set(claudes.map((c) => c.sessionId));
+  const running = to === root ? [] : claudesIn(root);
+  const others = running.filter((c) => !mine.has(c.sessionId));
+  if (others.length) blockers.push(`Claude Code also runs in this folder outside the space's window (${others.map((c) => `pid ${c.pid}`).join(', ')}). Close it first.`);
+  let github = null;
+  if (to !== root) {
+    const url = (await runProgram('git', ['-C', root, 'remote', 'get-url', 'origin'], { timeout: 10000 })).out;
+    const gh = renameLib.githubOf(url);
+    if (gh && gh.repo === path.basename(root)) { // a folder of another name keeps its repo's name
+      const view = await runProgram(GH_BIN, ['repo', 'view', `${gh.owner}/${gh.repo}`, '--json', 'isPrivate'], { env: GH_ENV() });
+      let isPrivate = null;
+      try { isPrivate = JSON.parse(view.out).isPrivate === true; } catch {}
+      if (isPrivate === null) notes.push(`gh could not read ${gh.owner}/${gh.repo}, so its name stays.`);
+      else if (!isPrivate) notes.push(`${gh.owner}/${gh.repo} is public, so its name stays (a new name breaks its links).`);
+      else {
+        const taken = (await runProgram(GH_BIN, ['repo', 'view', `${gh.owner}/${name}`, '--json', 'name'], { env: GH_ENV() })).ok;
+        if (taken) notes.push(`${gh.owner}/${name} exists already on GitHub, so the repo keeps its name.`);
+        else github = { owner: gh.owner, repo: gh.repo, url };
+      }
+    }
+    if (renameLib.venvNamesPath(root, root)) notes.push('.venv names the old path. Make it again after the rename.');
+    const progs = await programsIn(root, new Set(running.map((c) => c.pid)));
+    if (progs.length) notes.push(`Still running in the folder: ${progs.slice(0, 6).join(', ')}${progs.length > 6 ? ', and more' : ''}. Each keeps its old path.`);
+  }
+  return {
+    status: 200, space: id, root, to, name, label: sp.label, folder: to !== root,
+    windows: windows.length, conversations: claudes.map((c) => c.sessionId), github, blockers, notes,
+  };
+}
+
+async function renameSpace(body) {
+  const plan = await renamePlan(body?.space, body?.name);
+  if (plan.status !== 200) return plan;
+  if (plan.blockers.length) return { status: 409, error: plan.blockers.join(' ') };
+  const { space: id, root, to, name } = plan;
+  const herdr = (args) => runProgram(HERDR, args, { timeout: 10000 }).then((r) => r.ok);
+  if (!plan.folder) { // only the space's name changes; the folder has the name already
+    if (!await herdr(['workspace', 'rename', id, name])) return { status: 502, error: 'herdr could not rename the space' };
+    const e = ledger.get(root); // a space in a temporary folder has no entry
+    if (e) { e.label = name; saveLedger(); }
+    for (const s of sessions.values()) {
+      if (s.space !== id || s.exited) continue;
+      s.label = name;
+      if (s.tmux) { try { tmux('set-option', '-t', SESSION_PREFIX + s.id, '@corral_label', name); } catch {} }
+    }
+    await herdrSnapshot();
+    return { status: 200, ok: true, root, label: name, space: id, warnings: [] };
+  }
+  const warnings = [];
+  let github = null;
+  if (body.github === true) { // first, so a refusal changes nothing
+    if (!plan.github) return { status: 409, error: 'The GitHub repo cannot be renamed from here.' };
+    const { owner, repo, url } = plan.github;
+    const r = await runProgram(GH_BIN, ['repo', 'rename', name, '--repo', `${owner}/${repo}`, '--yes'], { env: GH_ENV() });
+    if (!r.ok) return { status: 502, error: `gh could not rename ${owner}/${repo}: ${r.err.slice(0, 200)}` };
+    const newUrl = renameLib.renamedUrl(url, repo, name);
+    if (!(await runProgram('git', ['-C', root, 'remote', 'set-url', 'origin', newUrl])).ok) warnings.push(`Set origin to ${newUrl} by hand.`);
+    github = `${owner}/${name}`;
+  }
+  const pids = claudesIn(root).map((c) => c.pid);
+  const closed = await closeSpace(id);
+  if (closed.status !== 200) return { ...closed, error: `${closed.error}${github ? ` (the GitHub repo is ${github} now)` : ''}` };
+  for (let i = 0; i < 100 && pids.some(alivePid); i++) await new Promise((r) => setTimeout(r, 100));
+  // Opens the space again where the folder is, with each conversation resumed in it.
+  const reopen = async (where, label) => {
+    const made = await reopenProject(where, { root: where, label });
+    if (made.status !== 200) { warnings.push(`The space did not open again: ${made.error}`); return null; }
+    const sp = (await herdrSnapshot()).spaces.find((s) => s.root === where);
+    for (const c of plan.conversations) {
+      const r = sp ? resumeConversation(sp.id, where, c) : { error: 'no space' };
+      if (r.status !== 201) warnings.push(`Conversation ${c} did not resume (${r.error}). In Terminal: cd ${shq(where)} && claude --resume ${c}`);
+    }
+    return sp?.id || null;
+  };
+  try {
+    fs.renameSync(root, to);
+  } catch (e) {
+    await reopen(root, plan.label);
+    return { status: 500, error: `The folder could not be renamed: ${e.message}. The space is open again under its old name.`, warnings };
+  }
+  try {
+    const moved = renameLib.moveProjectDirs(PROJECTS_DIR(), root, to);
+    if (moved.some((m) => m.includes('stayed in'))) warnings.push(`Claude Code project folder: ${moved.join('; ')}`);
+  } catch (e) { warnings.push(`Claude Code's project folder did not move: ${e.message}`); }
+  try {
+    renameLib.moveClaudeJson(CLAUDE_JSON(), root, to);
+    await new Promise((r) => setTimeout(r, RENAME_SETTLE_MS));
+    renameLib.moveClaudeJson(CLAUDE_JSON(), root, to); // a session that held the old copy may have written it back
+  } catch (e) { warnings.push(`~/.claude.json was not changed: ${e.message}`); }
+  const r = await renameProject(root, to, name);
+  if (r.status !== 200) warnings.push(`Corral's lists did not follow the folder: ${r.error}`); // no space is open, so no herdr warning
+  const space = await reopen(to, name);
+  console.log(`renamed space ${plan.label} to ${name} (${root} -> ${to}${github ? `, ${github}` : ''})`);
+  return { status: 200, ok: true, root: to, label: name, space, github, warnings: [...warnings, ...plan.notes] };
 }
 
 // herdr stores each space's project folder as identity_cwd in session.json. A pane's own cwd
@@ -3049,6 +3223,16 @@ const server = http.createServer(async (req, res) => {
     const body = await readJson(req);
     if (!body || typeof body.space !== 'string') return send(res, 400, { error: 'bad json' });
     const { status, ...r } = await closeSpace(body.space);
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/spaces/rename' && req.method === 'GET') {
+    const { status, ...r } = await renamePlan(url.searchParams.get('space'), url.searchParams.get('name'));
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/spaces/rename' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body) return send(res, 400, { error: 'bad json' });
+    const { status, ...r } = await renameSpace(body);
     return send(res, status, r);
   }
   if (url.pathname === '/api/projects/rename' && req.method === 'POST') {
@@ -3604,7 +3788,7 @@ module.exports = {
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
-  reopenProject, renameProject, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
+  reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,
 };
 

@@ -740,6 +740,12 @@ function catMenu(list, anchor) {
     past.textContent = 'Past conversations…';
     past.onclick = (e) => { e.stopPropagation(); historyPanel(m, list[0]); };
     m.append(past);
+    if (list[0].root) {
+      const rn = document.createElement('button');
+      rn.textContent = 'Rename space…';
+      rn.onclick = (e) => { e.stopPropagation(); renameAsk(m, list[0]); };
+      m.append(rn);
+    }
     const later = document.createElement('button');
     later.textContent = 'Close until a date…';
     later.onclick = (e) => { e.stopPropagation(); untilAsk(m, list[0]); };
@@ -795,6 +801,74 @@ function closeAskAt(s, anchor) {
   const r = anchor.getBoundingClientRect();
   m.style.left = `${Math.min(r.left, innerWidth - 220)}px`;
   m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8)}px`;
+}
+
+// The space menu turns into Rename space: a new name for the space and its folder. Check asks the server what
+// the rename would do (GET /api/spaces/rename): what stops it, what is worth knowing, and a private GitHub repo
+// of the same name it could rename too. Rename does it (POST): the space closes, the folder and Claude Code's
+// memory and conversations move, and the space opens again with its conversation resumed.
+function renameAsk(m, s) {
+  m.replaceChildren();
+  m.classList.add('histmenu');
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text || '' });
+  const parent = s.root.replace(/\/[^/]+$/, '');
+  m.append(el('div', 'mhead', `Rename ${s.label}`));
+  const inp = m.appendChild(Object.assign(document.createElement('input'), { value: s.label, spellcheck: false }));
+  inp.setAttribute('aria-label', 'New name');
+  const where = m.appendChild(el('p', 'tnote'));
+  const info = m.appendChild(document.createElement('div'));
+  const btns = m.appendChild(el('div', 'tbtns'));
+  let plan = null;
+  let gh = null;
+  const go = el('button', 'primary', 'Check');
+  const cancel = el('button', '', 'Cancel');
+  cancel.onclick = closeMenu;
+  btns.append(go, cancel);
+  const show = () => {
+    where.textContent = `The folder becomes ${parent.replace(/^\/Users\/[^/]+/, '~')}/${inp.value.trim() || '…'}. The space closes and opens again, with its conversation resumed. Claude Code's memory and conversations for the project move with it.`;
+  };
+  const reset = () => { plan = null; gh = null; info.replaceChildren(); go.textContent = 'Check'; go.disabled = false; show(); };
+  const check = async () => {
+    go.disabled = true;
+    info.replaceChildren(el('p', 'tnote', 'Checking…'));
+    const name = inp.value.trim();
+    const r = await api(`/api/spaces/rename?space=${encodeURIComponent(s.id)}&name=${encodeURIComponent(name)}`).catch(() => ({ error: 'Could not reach Corral.' }));
+    if (name !== inp.value.trim()) return; // typed on while it checked
+    info.replaceChildren();
+    if (r.error) { info.append(el('p', 'tnote terr', r.error)); go.disabled = false; return; }
+    for (const b of r.blockers) info.append(el('p', 'tnote terr', b));
+    for (const n of r.notes) info.append(el('p', 'tnote', n));
+    if (!r.folder) info.append(el('p', 'tnote', 'The folder has this name already, so only the space\'s name changes.'));
+    if (r.github) {
+      const lab = info.appendChild(el('label', 'tnote'));
+      gh = Object.assign(document.createElement('input'), { type: 'checkbox' });
+      lab.append(gh, ` Also rename the GitHub repo ${r.github.owner}/${r.github.repo} to ${r.github.owner}/${r.name} (private)`);
+    }
+    plan = r.blockers.length ? null : r;
+    go.textContent = plan ? 'Rename' : 'Check';
+    go.disabled = !plan;
+    if (plan) go.focus();
+  };
+  const rename = async () => {
+    go.disabled = true;
+    inp.disabled = true;
+    info.append(el('p', 'tnote', 'Renaming…'));
+    const r = await api('/api/spaces/rename', { method: 'POST', body: { space: s.id, name: plan.name, github: Boolean(gh?.checked) } }).catch(() => ({ error: 'Could not reach Corral.' }));
+    closeMenu();
+    if (!r.ok) { toast(`Could not rename ${s.label}: ${r.error}`); loadSpaces(); return; }
+    const more = r.warnings?.length ? ` ${r.warnings.join(' ')}` : '';
+    toast(`Renamed ${s.label} to ${r.label}${r.github ? ` (GitHub: ${r.github})` : ''}.${more}`);
+    loadSpaces();
+  };
+  go.onclick = (e) => { e.stopPropagation(); if (plan) rename(); else check(); };
+  inp.oninput = reset;
+  inp.onkeydown = (e) => {
+    if (e.key === 'Escape') closeMenu();
+    if (e.key === 'Enter' && !go.disabled) go.click();
+  };
+  show();
+  inp.focus();
+  inp.select();
 }
 
 // The space menu turns into a day and a time to close the space until (public/tools.js). The server refuses a
