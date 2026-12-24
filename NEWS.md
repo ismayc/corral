@@ -16,6 +16,11 @@ in `package.json`.
   the space opens again with its conversation resumed. A new name that the
   folder has already changes only the space's name.
 
+- **Every question Claude asks opens the question panel** on the Mac page,
+  over the window. Until now the panel came only when the window's view
+  cut the question, so other questions showed only as text in the
+  terminal. "Show the terminal" still folds the panel.
+
 - **Reopen in Inactive projects opens the space's window too,** as a click
   on its row does. Until now it only made the space.
 

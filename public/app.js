@@ -2258,15 +2258,17 @@ function askBar(s) {
   return bar;
 }
 
-// A question Claude asks (AskUserQuestion) that the window's view cuts (the server's question.cut), drawn
-// whole over the terminal: its words, each answer with its description and preview, a box for an answer of
-// your own, Next on a question that takes several answers, and Cancel (Esc). On December 6, 2026 a question
-// with 4 long answers did not fit a 91x25 view, and Chester had to pop the window out to read it. The panel
-// is drawn again only when the question or its ticks change, so a half-typed answer stays. "Show the
-// terminal" folds it to one line, until the next question.
+// A question Claude asks (AskUserQuestion), drawn whole over the terminal: its words, each answer with its
+// description and preview, a box for an answer of your own, Next on a question that takes several answers,
+// and Cancel (Esc). On December 6, 2026 a question with 4 long answers did not fit a 91x25 view, and Chester
+// had to pop the window out to read it, so the panel came for a question the view cut (the server's
+// question.cut). Since December 24, 2026 it comes for every question: Chester saw some questions in the panel
+// and others as terminal text, and chose the same look each time. The panel is drawn again only when the
+// question or its ticks change, so a half-typed answer stays. "Show the terminal" folds it to one line, until
+// the next question.
 const questionSig = (q) => (q ? [q.key, q.review ? 'review' : '', q.was ?? '', ...q.options.map((o) => `${o.n}${o.checked ? '+' : ''}`)].join('|') : null);
 function paintQuestion(w, s) {
-  const q = s.question?.cut && !s.prompt ? s.question : null;
+  const q = s.question && !s.prompt ? s.question : null;
   const sig = questionSig(q);
   if (sig === (w.qSig || null)) return;
   const was = w.qSig;

@@ -145,9 +145,9 @@ test('an answer that fails says so', async () => {
   assert.equal(p.toast(), 'Could not reach Corral.');
 });
 
-test('no panel for a question that fits, or while a permission prompt is open', async () => {
+test('a question that fits gets the panel too, and no panel shows while a permission prompt is open', async () => {
   const p = await one({ ...SINGLE, cut: false });
-  assert.equal(p.panel(), null);
+  assert.notEqual(p.panel(), null);
   p.set({ question: SINGLE, prompt: { key: 'k', text: 'Run ls?', options: [{ n: 1, label: 'Yes' }] } });
   await p.poll();
   assert.equal(p.panel(), null);
