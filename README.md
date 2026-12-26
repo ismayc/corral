@@ -222,6 +222,13 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
+- **Projected end time.** Claude gives a clock end time for long jobs
+  ("should end at about 7:18 PM", "ends near 10:35", "New end time: about
+  15:35"). A phone card shows the newest one as "Ends ~7:18 PM · in 16m",
+  and after that time "Due 7:18 PM · 12m late" in the warning color, for up
+  to 2 hours. A time with no am or pm takes whichever reading comes first
+  after the message. Only the conversation's last 60 replies, from the last
+  12 hours, count.
 - **Next window that needs you.** On the phone, answering a prompt or
   question in an open window takes you to the next window that waits on
   one, once the answered window goes on (a dialog of several questions

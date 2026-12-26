@@ -344,6 +344,17 @@ function took(since) {
   const m = Math.max(0, Math.round((Date.now() - since) / 60000));
   return m < 1 ? 'just started' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
+// The end time Claude last gave for a window's work (the Mac reads it from the transcript: lib/eta.js), as a tag
+// on its card: "Ends ~1:18 PM · in 25m" ahead of time, "Due 1:18 PM · 12m late" after (up to 2 hours, then the Mac
+// drops it).
+function etaTag(w) {
+  const at = w.claude?.eta?.at;
+  if (!at) return null;
+  const m = Math.round(Math.abs(at - Date.now()) / 60000);
+  const span = m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  return at >= Date.now() ? h('span', { class: 'tag eta' }, `Ends ~${sentAt(at)} · in ${span}`)
+    : h('span', { class: 'tag low eta' }, `Due ${sentAt(at)} · ${span} late`);
+}
 // The terminal's subtitle: status, mode, and folder.
 // The Mac's battery while it runs on battery, from /api/overview (lib/battery.js on the Mac), or null. The home
 // screen always shows it; a window's header shows it only when it is low, as there is little room there.
@@ -720,6 +731,7 @@ function renderList() {
     const busy = w.claude?.status === 'busy';
     const tags = [
       busy ? h('button', { class: 'stop', onclick: (e) => { stop(e); cardKey(w, 'stop'); } }, 'Stop') : null,
+      etaTag(w),
       w.claude?.mode ? h('span', { class: 'tag' }, modeName(w.claude.mode)) : null,
       w.muted ? h('span', { class: 'tag' }, 'Muted') : null,
       // Working or waiting when the Mac's battery reached 5%: look at it after the Mac wakes. Cleared when Claude starts a new turn.

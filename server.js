@@ -24,6 +24,7 @@ const history = require('./lib/history');
 const queueLib = require('./lib/queue');
 const autoGoLib = require('./lib/autogo');
 const limitGoLib = require('./lib/limitgo');
+const etaLib = require('./lib/eta');
 const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
@@ -737,6 +738,7 @@ function overview({ screens = true } = {}) {
         // A compact in progress: the session file says only "busy", so the step line on the screen tells.
         compacting: Boolean(screen) && claude.status === 'busy' && /^Compacting\b/.test(screenSpinner(screen)?.text || ''),
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
+        eta: screens ? windowEta(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
         // The push watcher needs the conversation id and its folder (for the wrap-up check); the pages do not get them.
@@ -1104,6 +1106,26 @@ function tailLines(file, max) {
   const lines = buf.toString('utf8').split('\n');
   if (buf.length < size) lines.shift(); // the first line may be cut
   return lines;
+}
+
+// The end time Claude last gave for the window's work (lib/eta.js): { at, said }, while it is at most
+// ETA_LATE past and was said within ETA_FRESH, else null. Read again only when the transcript grows.
+const ETA_LATE = 2 * 3600 * 1000;
+const ETA_FRESH = 12 * 3600 * 1000;
+const etaCache = new Map(); // transcript file -> {size, end}
+function windowEta(c, now = Date.now()) {
+  try {
+    const file = transcriptFile(c);
+    if (!file) return null;
+    const { size } = fs.statSync(file);
+    let hit = etaCache.get(file);
+    if (hit?.size !== size) {
+      hit = { size, end: etaLib.latestEnd(tailLines(file, 512 * 1024), Intl.DateTimeFormat().resolvedOptions().timeZone) };
+      etaCache.set(file, hit);
+    }
+    const end = hit.end;
+    return end && now - end.at <= ETA_LATE && now - end.said <= ETA_FRESH ? end : null;
+  } catch { return null; }
 }
 
 // Claude's last reply in a window: every text block it wrote after the last message you typed, read from
@@ -4023,7 +4045,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
-  sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, windowEta, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runLimitGo, wrapCloses, closeWrapped, deliver, useAct, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

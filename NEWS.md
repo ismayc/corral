@@ -14,6 +14,13 @@ in `package.json`.
   turn" notice. A new Alerts setting, "Close a space after /wrap-up", turns
   it off.
 
+- **Projected end time on phone cards** (December 25, 2026). When Claude
+  gives a clock end time for a long job ("should end at about 7:18 PM",
+  "New end time: about 15:35"), the window's card shows "Ends ~7:18 PM · in
+  16m", then "Due 7:18 PM · 12m late" for up to 2 hours after. Corral reads
+  the newest such line from the conversation's last 60 replies, said within
+  the last 12 hours.
+
 - **Next window that needs you** (December 25, 2026). On the phone, after
   you answer a prompt or question in an open window, and once that window
   goes on, the next window waiting on a prompt or question opens (the one
