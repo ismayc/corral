@@ -2397,18 +2397,28 @@ function runQueue(live) {
   }
 }
 
-// Types "go" into the window whose conversation the pause hook just loaded a note into (lib/autogo.js).
+// Types /clear into a window whose /pause turn just wrote its pause note, and "go" into the window whose
+// conversation the pause hook then loaded the note into (lib/autogo.js).
 const autoGo = autoGoLib.createAutoGo(path.join(CLAUDE_DIR, 'state', 'pause-resume-injected.json'));
+// The note file the user's own resolver names for a folder, so Corral and /pause agree on it.
+function pauseNotePath(cwd) {
+  try {
+    return cp.execFileSync('bash', [path.join(CLAUDE_DIR, 'scripts', 'pause-path.sh')], { cwd, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch { return null; }
+}
+const autoClear = autoGoLib.createAutoClear(pauseNotePath);
 function runAutoGo(live) {
   for (const w of live) {
-    const prompt = autoGo.due(w.claude);
+    const c = w.claude;
+    const sent = c?.status === 'idle' && !c.waitingFor ? lastSent(c) : null;
+    const go = autoGo.due(c);
+    const prompt = go || autoClear.due(c, sent, w.cwd);
     if (!prompt) continue;
     const s = sessions.get(w.id);
     if (!s.tmux || queueLib.inputDraft(screenLines(w.id, true)) !== '') continue; // something typed, or no input box
-    if (typePrompt(s, prompt).typed) {
-      autoGo.sent(w.claude.sessionId);
-      console.log(`typed "${prompt}" in ${w.label} after /clear loaded its pause note`);
-    }
+    if (!typePrompt(s, prompt).typed) continue;
+    if (go) autoGo.sent(c.sessionId); else autoClear.sent(c, sent);
+    console.log(`typed "${prompt}" in ${w.label} ${go ? 'after /clear loaded its pause note' : 'after /pause wrote its note'}`);
   }
 }
 
