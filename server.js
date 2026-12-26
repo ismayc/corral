@@ -2369,6 +2369,25 @@ function questionNotice(w) {
 // and using one code drops its siblings, so a notice is answered once. The answer is checked as the phone
 // page's would be (answerPrompt and answerQuestion compare the key; a reply needs Claude idle with nothing
 // typed), and a refusal comes back as an ntfy notice saying why.
+// Hand-off from Safari to the Home Screen app (Chester, December 26, 2026: an ntfy tap "opens the webpage of
+// Corral in browser but not this open Corral"). iOS opens an ntfy link in Safari, and no link can open a Home
+// Screen web app, whose storage is apart from Safari's. So the Safari page leaves the window here
+// (POST /api/handoff) and the Home Screen app takes it when it comes to the front (POST /api/handoff/take).
+// One at a time, taken once, and dropped after two minutes so an old tap never pulls the app away later.
+const HANDOFF_TTL = 120000;
+let handoff = null; // {id, t}
+function leaveHandoff(id) {
+  const s = typeof id === 'string' ? sessions.get(id) : null;
+  if (!s || s.exited) return { status: 404, error: 'no such window' };
+  handoff = { id, t: Date.now() };
+  console.log(`handoff ${s.label}: left for the Home Screen app`);
+  return { status: 200, ok: true };
+}
+function takeHandoff() {
+  const h = handoff;
+  handoff = null;
+  return { window: h && Date.now() - h.t < HANDOFF_TTL ? h.id : null };
+}
 const ACT_TTL = 24 * 3600 * 1000;
 const actCodes = new Map(); // code -> {windowId, label, act: {type, choice, key, text}, created, from?: 'widget', state?}
 function actButtons(w, buttons) {
@@ -3915,6 +3934,11 @@ const server = http.createServer(async (req, res) => {
     const { status, ...r } = await jobs.run(typeof body?.host === 'string' ? body.host : '', body?.label);
     return send(res, status, r);
   }
+  if (url.pathname === '/api/handoff' && req.method === 'POST') {
+    const { status, ...r } = leaveHandoff((await readJson(req))?.window);
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/handoff/take' && req.method === 'POST') return send(res, 200, takeHandoff());
   if (url.pathname === '/api/ntfy' && req.method === 'GET') return send(res, 200, ntfy.view());
   if (url.pathname === '/api/ntfy' && req.method === 'POST') {
     const { status, ...r } = ntfy.set(await readJson(req));

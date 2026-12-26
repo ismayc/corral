@@ -149,6 +149,8 @@
                   padding-bottom:env(safe-area-inset-bottom); }
   .sheet .head { padding:14px 16px 10px; display:flex; gap:10px; align-items:center; }
   .sheet .head h2 { font:700 18px var(--brand); margin:0; flex:1; }
+  #handoff p { margin:0 16px 14px; font-size:15px; }
+  #handoffhere { margin:0 16px 18px; padding:12px; border-radius:12px; border:1px solid var(--rail); background:var(--raise); color:var(--text); font-size:15px; }
   #notifybody { overflow-y:auto; padding:0 16px 18px; }
   #notifybody p { margin:0 0 12px; color:var(--muted); font-size:15px; }
   #notifybody p.state { color:var(--text); }
@@ -512,6 +514,14 @@
     </div>
     <input id="q" type="search" placeholder="Search projects, or name a new one" autocomplete="off" autocapitalize="off">
     <div id="projects"></div>
+  </div>
+</div>
+
+<div id="handoff" class="sheet" hidden>
+  <div class="panel">
+    <div class="head"><h2>Switch to the Corral app</h2></div>
+    <p>Open Corral from your Home Screen. It opens <b id="handoffname"></b> when it comes to the front.</p>
+    <button id="handoffhere">Open here instead</button>
   </div>
 </div>
 

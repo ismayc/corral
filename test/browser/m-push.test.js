@@ -274,6 +274,63 @@ test('a page opened at ?w= uses the link and clears the stored tap', async () =>
   assert.equal(caches.entries.has('/tap'), false);
 });
 
+// An ntfy tap opens Corral in Safari; on an iPhone outside the Home Screen app the page hands the window off.
+const handoffRoutes = (taken = { window: null }) => ({ 'POST /api/handoff': { ok: true }, 'POST /api/handoff/take': taken });
+test('on an iPhone in Safari, ?w= hands the window off to the Home Screen app and says to switch', async () => {
+  const p = await phone([win('a', { label: 'api' })], { url: '/m?w=a', userAgent: IPHONE, noPush: true, routes: handoffRoutes() });
+  await settle();
+  assert.deepEqual(p.api.called('POST', '/api/handoff').map((c) => c.body), [{ window: 'a' }]);
+  assert.equal(p.$('#handoff').hidden, false);
+  assert.equal(p.text('#handoffname'), 'api');
+  assert.equal(p.$('#termview').hidden, true, 'nothing opens in Safari');
+  assert.equal(p.window.location.search, '');
+  // Open here instead: takes the hand-off back and opens the window in Safari.
+  p.$('#handoffhere').click();
+  await settle();
+  assert.equal(p.$('#handoff').hidden, true);
+  assert.equal(p.api.called('POST', '/api/handoff/take').length, 1);
+  assert.equal(p.text('#ttitle'), 'api');
+});
+
+test('a hand-off for a window not in the list names it plainly; a refused one opens here', async () => {
+  let p = await phone([], { url: '/m?w=zz', userAgent: IPHONE, noPush: true, routes: handoffRoutes() });
+  await settle();
+  assert.equal(p.text('#handoffname'), 'the window');
+  unloadPage();
+  p = await phone([win('a')], { url: '/m?w=a', userAgent: IPHONE, noPush: true, routes: { 'POST /api/handoff': new Error('offline') } });
+  await settle();
+  assert.equal(p.$('#handoff').hidden, true);
+  assert.equal(p.text('#ttitle'), 'a');
+});
+
+test('Open here still opens the window when the take fails', async () => {
+  const p = await phone([win('a')], { url: '/m?w=a', userAgent: IPHONE, noPush: true, routes: { 'POST /api/handoff': { ok: true }, 'POST /api/handoff/take': new Error('offline') } });
+  await settle();
+  p.$('#handoffhere').click();
+  await settle();
+  assert.equal(p.text('#ttitle'), 'a');
+});
+
+test('the Home Screen app opens a handed-off window when it comes to the front, and only there', async () => {
+  const p = await phone([win('a'), win('b')], { userAgent: IPHONE, standalone: true, routes: handoffRoutes({ window: 'b' }) });
+  await settle();
+  assert.equal(p.text('#ttitle'), 'b', 'taken at start');
+  await goBack(p);
+  p.api.routes['POST /api/handoff/take'] = { window: null };
+  await visible(p);
+  assert.equal(p.$('#termview').hidden, true, 'nothing left: nothing opens');
+  // Safari never takes a hand-off, and an iPhone Home Screen app opened at ?w= opens the window itself.
+  unloadPage();
+  const safari = await phone([win('a')], { userAgent: IPHONE, noPush: true, routes: handoffRoutes({ window: 'a' }) });
+  await settle();
+  assert.equal(safari.api.called('POST', '/api/handoff/take').length, 0);
+  unloadPage();
+  const app = await phone([win('a')], { url: '/m?w=a', userAgent: IPHONE, standalone: true, routes: handoffRoutes() });
+  await settle();
+  assert.equal(app.api.called('POST', '/api/handoff').length, 0);
+  assert.equal(app.text('#ttitle'), 'a');
+});
+
 test('when the message and the stored tap both arrive the window opens once', async () => {
   const caches = fakeCaches();
   const p = await phone([win('a')], withCaches(caches));

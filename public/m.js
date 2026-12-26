@@ -1882,6 +1882,7 @@ setInterval(() => { if (mdDoc && document.visibilityState === 'visible') readMd(
 // ---- Notifications: Web Push from the Mac, for a window's turn or a permission prompt ----
 // iOS allows them only in Corral opened from the Home Screen (iOS 16.4 or later), and asks only after a tap.
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const iphone = /iPhone|iPad/.test(navigator.userAgent);
 const pushable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 if ('serviceWorker' in navigator && isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -1900,9 +1901,31 @@ async function takeTap() {
     return Date.now() - t < 120000 ? id : null;
   } catch { return null; }
 }
+// The window a Safari page handed off (handOff), taken by the Home Screen app when it comes to the front.
+async function takeHandoff() {
+  if (!standalone) return null;
+  const r = await api('/api/handoff/take', { method: 'POST' }).catch(() => null);
+  return r?.window || null;
+}
 async function checkTap() {
-  const id = await takeTap();
+  const id = (await takeTap()) || (await takeHandoff());
   if (id) openById(id);
+}
+// An ntfy tap opens its link in Safari, and iOS has no way to open the Home Screen app from a link. So on an
+// iPhone outside the Home Screen app, the page leaves the window with the Mac for the app to open when it
+// comes to the front, and says to switch to it. "Open here" opens the window in Safari instead. If the Mac
+// did not take it, the window opens here.
+async function handOff(id) {
+  const r = await api('/api/handoff', { method: 'POST', body: { window: id } }).catch(() => null);
+  if (!r) return openById(id);
+  const w = windows.find((x) => x.id === id);
+  $('#handoffname').textContent = w ? w.label : 'the window';
+  $('#handoffhere').onclick = () => {
+    $('#handoff').hidden = true;
+    api('/api/handoff/take', { method: 'POST' }).catch(() => {});
+    openById(id);
+  };
+  $('#handoff').hidden = false;
 }
 // The first look runs at once, not from a 0 ms timer: a timer waits at least 1 ms, and the tests' settle()
 // could finish before it fired (13 of 30 runs of m-push.test.js failed that way on November 1, 2026).
@@ -1928,7 +1951,6 @@ async function renderNotify() {
     h('div', { class: 'section', style: 'margin:18px -16px 0' }, 'On the Mac'),
     pref('awake', 'Keep the Mac awake while Claude works', 'Stops idle sleep while any window is working or waiting on a prompt. Closing the lid still sleeps.')];
   if (!pushable || !isSecureContext) {
-    const iphone = /iPhone|iPad/.test(navigator.userAgent);
     return body.replaceChildren(
       p(iphone && !standalone ? 'On an iPhone, notifications work only for Corral opened from the Home Screen.' : 'This browser cannot get notifications from Corral.', 'state'),
       ...(iphone && !standalone ? [h('ol', {}, h('li', {}, 'Tap the Share button in Safari.'), h('li', {}, 'Choose Add to Home Screen, then Add.'),
@@ -2132,7 +2154,11 @@ $('#termview').addEventListener('touchend', (e) => {
 setVh();
 refresh().then(() => {
   const w = new URLSearchParams(location.search).get('w');
-  if (w) { history.replaceState(null, '', '/m'); takeTap(); openById(w); } else lookForTap();
+  if (!w) return lookForTap();
+  history.replaceState(null, '', '/m');
+  if (iphone && !standalone) return handOff(w);
+  takeTap();
+  openById(w);
 });
 checkRestore();
 setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 4000);
