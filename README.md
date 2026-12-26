@@ -141,6 +141,9 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   shows on an iPhone (see "Close a wrapped-up space in one click"). Its link
   names Corral's tailnet address and a one-time code, which anyone reading
   the topic can see but which no device outside your tailnet can reach.
+  **Only the wrapped-up notice**, under the ntfy switch, sends ntfy just that
+  notice (and the one saying why a tap did not close a space); every other
+  notice then comes only as a notification. **Send a test** still goes.
 - **Categories** you define, with collapsible groups. To move a space,
   right-click it (or use its ⋯ button) and pick a group, or drag it onto any
   group's header or rows. Cmd-click or Shift-click to select several spaces

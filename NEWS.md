@@ -15,7 +15,9 @@ in `package.json`.
   iPhone does not). The button's one-time code works once, for 24 hours,
   and Corral checks the window again before it closes the space; when it
   refuses, a second notice says why. A new Alerts setting, "A window is
-  wrapped up", turns the notice off.
+  wrapped up", turns the notice off. Another, **Only the wrapped-up notice**
+  under the ntfy switch, limits ntfy to that notice, so the other notices
+  come only as notifications.
 
 - **Rename a space and its folder** from the space's right-click (⋯) menu on
   the Mac page: Rename space…. Check shows what stops the rename (a folder of

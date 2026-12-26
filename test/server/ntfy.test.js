@@ -16,7 +16,7 @@ test.afterEach(() => mock.restoreAll());
 test('ntfy starts off, makes a long random topic when turned on, keeps it, and can replace it', () => {
   const file = tmpFile();
   const n = ntfyLib.createNtfy(file);
-  assert.deepEqual(n.view(), { on: false, topic: null, server: 'https://ntfy.sh', url: null });
+  assert.deepEqual(n.view(), { on: false, topic: null, only: null, server: 'https://ntfy.sh', url: null });
   assert.equal(n.on, false);
   assert.equal(n.set({}).status, 400);
   assert.equal(n.set(null).status, 400);
@@ -48,6 +48,31 @@ test('ntfy ignores a settings file with a bad topic or bad JSON, and a failed sa
   fs.writeFileSync(blocked, '');
   assert.deepEqual(ntfyLib.createNtfy(path.join(blocked, 'ntfy.json')).set({ on: true }), { status: 500, error: 'could not save the setting' });
   assert.match(errors.mock.calls[0].arguments[0], /ntfy save failed/);
+});
+
+test('only: wrapped limits ntfy to the wrapped-up notice and the test, is saved, and can be undone', async () => {
+  const file = tmpFile();
+  const n = ntfyLib.createNtfy(file);
+  const fetch = mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200 }));
+  assert.equal(n.set({ only: 'some' }).status, 400, 'only takes wrapped or all');
+  const set = n.set({ only: 'wrapped' });
+  assert.equal(set.status, 200);
+  assert.equal(set.only, 'wrapped');
+  assert.equal(set.topic, null, 'setting only makes no topic');
+  assert.equal(await n.send({ title: 't', brief: 'b', tag: 'wrapped' }), 'off', 'still off until turned on');
+  assert.equal(ntfyLib.createNtfy(file).view().only, 'wrapped', 'kept before a topic exists');
+  n.set({ on: true });
+  for (const tag of ['turn', 'permission', 'asked', 'until', 'health', 'job']) assert.equal(await n.send({ title: 't', brief: 'b', tag }), 'skipped', tag);
+  assert.equal(fetch.mock.calls.length, 0);
+  assert.equal(await n.send({ title: 'x is wrapped up', brief: 'b', tag: 'wrapped' }), 'ok');
+  assert.equal(await n.send({ title: 'Corral', brief: 'b', tag: 'test' }), 'ok');
+  assert.equal(fetch.mock.calls.length, 2);
+  const again = ntfyLib.createNtfy(file);
+  assert.equal(again.view().only, 'wrapped');
+  assert.equal(again.view().on, true);
+  assert.equal(again.set({ only: 'all' }).only, null);
+  assert.equal(await again.send({ title: 't', brief: 'b', tag: 'turn' }), 'ok');
+  assert.equal(ntfyLib.createNtfy(file).view().only, null);
 });
 
 test('send posts the title and reason to ntfy.sh as JSON, and says off, ok, or failed', async () => {
@@ -108,7 +133,7 @@ test('the ntfy routes read, change, and test the setting', async () => {
   const h = await listen(c.srv);
   const fetch = mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200 }));
   try {
-    assert.deepEqual((await h.request('GET', '/api/ntfy')).json, { on: false, topic: null, server: 'https://ntfy.sh', url: null });
+    assert.deepEqual((await h.request('GET', '/api/ntfy')).json, { on: false, topic: null, only: null, server: 'https://ntfy.sh', url: null });
     assert.equal((await h.request('POST', '/api/ntfy/test')).status, 409);
     assert.equal((await h.request('POST', '/api/ntfy', { body: { on: 'yes' } })).status, 400);
     const on = await h.request('POST', '/api/ntfy', { body: { on: true } });

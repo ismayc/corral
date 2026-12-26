@@ -1944,6 +1944,11 @@ async function ntfySection() {
   const kids = [head, h('label', { class: 'row' }, h('span', {}, 'Also send to the ntfy app',
     h('small', {}, 'For a phone where these notifications do not arrive. Sends the window\'s name and why, nothing more, at the same moments as notifications (by default a permission prompt or a finished turn, while you are away from the Mac).')), box)];
   if (n.on) {
+    const only = h('input', { type: 'checkbox' });
+    only.checked = n.only === 'wrapped';
+    only.onchange = () => set({ only: only.checked ? 'wrapped' : 'all' }, only.checked ? 'ntfy now gets only the wrapped-up notice.' : 'ntfy now gets every notice.');
+    kids.push(h('label', { class: 'row' }, h('span', {}, 'Only the wrapped-up notice',
+      h('small', {}, 'Sends ntfy just the notice with the Close space button (and why a tap did not close a space). Every other notice stays a notification only.')), only));
     kids.push(h('p', {}, 'In the ntfy app, subscribe to this topic on ntfy.sh. Keep it private: anyone with the name can read the messages.'),
       h('p', { class: 'topic' }, h('a', { href: n.url, target: '_blank', rel: 'noopener' }, n.topic)),
       h('div', { class: 'btns' },
