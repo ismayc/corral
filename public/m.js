@@ -1915,6 +1915,7 @@ async function renderNotify() {
     kids.push(p(`Notifications are on for this ${/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device'}.`, 'state'),
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
+      pref('wrapped', 'A window is wrapped up', 'Its /wrap-up finished with the work pushed. The notice has a Close space button, which shows in the ntfy app on an iPhone.'),
       pref('asked', 'Claude sends a notification', 'Claude used its PushNotification tool, as when you asked it to tell you when a long task ends. The phone shows its message; ntfy says only that one came.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 80% of the lowest point where the last 4 conversations auto-compacted (160k until 4 are seen).'),
       pref('limits', 'A plan limit is nearly used', 'The 5-hour, weekly, or weekly Fable limit reaches 90%, then 93, 96, 98, and 99%.'),

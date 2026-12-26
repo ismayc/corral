@@ -136,7 +136,11 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   [ntfy app](https://ntfy.sh). Anyone who knows a topic's name can read it on
   the public server, so a message says only the window's name and why
   ("needs permission", "your turn"), never what Claude asked or wrote. **New
-  topic** replaces the topic, and **Send a test** checks the path.
+  topic** replaces the topic, and **Send a test** checks the path. The
+  wrapped-up notice has a **Close space** button in the ntfy app, which
+  shows on an iPhone (see "Close a wrapped-up space in one click"). Its link
+  names Corral's tailnet address and a one-time code, which anyone reading
+  the topic can see but which no device outside your tailnet can reach.
 - **Categories** you define, with collapsible groups. To move a space,
   right-click it (or use its ⋯ button) and pick a group, or drag it onto any
   group's header or rows. Cmd-click or Shift-click to select several spaces
@@ -207,6 +211,23 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   `/wrap-up` left uncommitted. On the phone, such a window has its own
   "Wrapped up" group after Working, and its card has the same **Close**
   button. Anything typed after `/wrap-up` moves the window back.
+
+  The phone also gets a notice when a window becomes wrapped up ("repo is
+  wrapped up"), once each time, with a **Close space** button on it. The
+  button shows in the ntfy app on an iPhone; it needs **Also send to the ntfy
+  app** on, the topic subscribed in the ntfy app, and Corral served on the
+  tailnet (`npm run tailscale`), since the ntfy app sends the request from
+  the phone to Corral's tailnet address. Web Push notifications get the
+  button too, but an iPhone does not show buttons on them (Chrome on a
+  computer or an Android phone does). The button carries a random one-time
+  code that works once, for 24 hours. Before it closes the space, Corral
+  checks again that nothing was typed after `/wrap-up`, that Claude is not
+  working, that git shows nothing left to push, and that the space is still
+  open; if any of that fails, the space stays and a second notice says why.
+  The request still has to come from a device signed in to your tailnet with
+  an allowed login. Turn the notice off under Alerts ("A window is wrapped
+  up"); a muted window gets none, and "Only when I am away from the Mac"
+  applies to it as to the others.
 - **A file tree for each space**, limited to that project's folder. Click a
   file to open it in a Mac app. Until you set a default for that type of file,
   Corral asks which app, from the list macOS itself offers (the same as

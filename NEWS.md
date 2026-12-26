@@ -5,6 +5,18 @@ in `package.json`.
 
 ## Unreleased
 
+- **Close a wrapped-up space from the phone's notification** (December 25,
+  2026). When a window becomes wrapped up (`/wrap-up` was the last prompt,
+  Claude has finished, and git shows nothing left to push), Corral sends one
+  notice, "repo is wrapped up", with a **Close space** button. In the ntfy
+  app the button shows on an iPhone; it needs **Also send to the ntfy app**
+  on, the topic subscribed, and Corral served on the tailnet. Web Push
+  notifications carry the button too, for the browsers that show it (an
+  iPhone does not). The button's one-time code works once, for 24 hours,
+  and Corral checks the window again before it closes the space; when it
+  refuses, a second notice says why. A new Alerts setting, "A window is
+  wrapped up", turns the notice off.
+
 - **Rename a space and its folder** from the space's right-click (⋯) menu on
   the Mac page: Rename space…. Check shows what stops the rename (a folder of
   that name, Claude at work, Claude Code running in the folder outside the

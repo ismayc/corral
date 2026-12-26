@@ -75,7 +75,7 @@ test('push with a full JSON payload shows that notification', async () => {
   assert.deepEqual(rec.shown, [{
     title: 'Claude', body: 'Needs you', tag: 'w7', renotify: true,
     icon: '/apple-touch-icon.png', badge: '/favicon-32.png', actions,
-    data: { url: '/m?w=7', answer },
+    data: { url: '/m?w=7', answer, close: null },
   }]);
 });
 
@@ -88,7 +88,7 @@ test('push with an empty payload falls back to defaults', async () => {
   assert.equal(rec.shown[0].body, '');
   assert.equal(rec.shown[0].tag, 'corral');
   assert.deepEqual(rec.shown[0].actions, []);
-  assert.deepEqual(rec.shown[0].data, { url: '/m', answer: null });
+  assert.deepEqual(rec.shown[0].data, { url: '/m', answer: null, close: null });
 });
 
 test('push with no data at all shows the default notification', async () => {
@@ -352,3 +352,44 @@ test('a page load with no answer in time is given up on', () => quickWait(async 
   const html = await (await load(handlers, NAV)).text();
   assert.match(html, /does not answer/);
 }));
+
+const CLOSE = { url: '/m?w=2', answer: null, close: { code: 'ab12' } };
+
+async function closed(fetchImpl, data = CLOSE) {
+  const { handlers, rec } = boot({ fetchImpl });
+  const { n, e } = click('close', data, { title: 'repo is wrapped up', tag: 'w2-wrapped' });
+  handlers.notificationclick(e);
+  await settle(e);
+  assert.equal(n.closed, 1);
+  return rec;
+}
+
+test('push keeps the close code of a wrapped-up notice for its Close space button', async () => {
+  const { handlers, rec } = boot();
+  const e = event({ data: { json: () => ({ title: 'repo is wrapped up', actions: [{ action: 'close', title: 'Close space' }], close: { code: 'ab12' } }) } });
+  handlers.push(e);
+  await settle(e);
+  assert.deepEqual(rec.shown[0].data, { url: '/m', answer: null, close: { code: 'ab12' } });
+});
+
+test('Close space posts the one-time code to the close route and says the space closed', async () => {
+  const rec = await closed();
+  assert.deepEqual(rec.fetches, [{ url: '/api/wrapped/close/ab12', method: 'POST', headers: { 'Content-Type': 'application/json' }, body: {} }]);
+  assert.deepEqual(rec.opened, []);
+  assert.deepEqual(rec.shown, [{ title: 'repo is wrapped up', body: 'Space closed.', tag: 'w2-wrapped', icon: '/apple-touch-icon.png', data: { url: '/m?w=2' } }]);
+});
+
+test('a refused Close space shows the Mac\'s reason, or a plain message without one', async () => {
+  let rec = await closed(() => ({ ok: false, json: async () => ({ error: 'Not closed: Claude is working again.' }) }));
+  assert.equal(rec.shown[0].body, 'Not closed: Claude is working again.');
+  rec = await closed(() => ({ ok: false, json: async () => { throw new Error('not json'); } }));
+  assert.equal(rec.shown[0].body, 'Could not close the space.');
+  rec = await closed(() => { throw new Error('offline'); });
+  assert.equal(rec.shown[0].body, 'Could not reach the Mac.');
+});
+
+test('Close space without a code in the data just opens the page', async () => {
+  const rec = await closed(undefined, { url: '/m?w=2', answer: null, close: null });
+  assert.deepEqual(rec.fetches, []);
+  assert.deepEqual(rec.opened, [`${ORIGIN}/m?w=2`]);
+});

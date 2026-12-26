@@ -432,7 +432,7 @@ test('POST /api/sessions/:id/upload answers 500 when the photo cannot be written
 
 test('GET /api/push returns the public key, device count, and settings', () => withServer({}, async (c, req) => {
   const r = await req('GET', '/api/push');
-  assert.deepEqual(r.json, { key: c.srv.state.push.publicKey, devices: 0, prefs: { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true } });
+  assert.deepEqual(r.json, { key: c.srv.state.push.publicKey, devices: 0, prefs: { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true } });
 }));
 
 test('POST /api/push/subscribe stores a valid subscription once, with its user agent', () => withServer({}, async (c, req) => {
@@ -485,9 +485,9 @@ test('POST /api/push/unsubscribe removes one device', () => withServer({}, async
 }));
 
 test('POST /api/push/prefs changes only the settings sent as true or false, and saves them', () => withServer({}, async (c, req) => {
-  const r = await req('POST', '/api/push/prefs', { body: { turn: false, away: false, permission: 'no', awake: 0, unknown: false, limits: false, context: 'x', battery: false } });
-  assert.deepEqual([r.status, r.json], [200, { prefs: { turn: false, permission: true, asked: true, away: false, awake: true, context: true, limits: false, battery: false, jobs: true } }]);
-  assert.deepEqual(JSON.parse(fs.readFileSync(pushFile(c), 'utf8')).prefs, { turn: false, permission: true, asked: true, away: false, awake: true, context: true, limits: false, battery: false, jobs: true });
+  const r = await req('POST', '/api/push/prefs', { body: { turn: false, away: false, permission: 'no', awake: 0, unknown: false, limits: false, context: 'x', battery: false, wrapped: false } });
+  assert.deepEqual([r.status, r.json], [200, { prefs: { turn: false, permission: true, asked: true, away: false, awake: true, context: true, limits: false, battery: false, jobs: true, wrapped: false } }]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(pushFile(c), 'utf8')).prefs, { turn: false, permission: true, asked: true, away: false, awake: true, context: true, limits: false, battery: false, jobs: true, wrapped: false });
   assert.equal((await req('POST', '/api/push/prefs', { body: { awake: false } })).json.prefs.awake, false);
   assert.equal((await req('POST', '/api/push/prefs', { raw: 'not json' })).status, 400);
 }));

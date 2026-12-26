@@ -1,6 +1,6 @@
-// Corral's service worker: shows the pushes the Mac sends (a window's turn, or a permission prompt) and,
-// when one is tapped, opens the phone page on that window. It caches nothing; the page always comes live
-// from the Mac, and when the Mac cannot be reached a page load gets a page saying so.
+// Corral's service worker: shows the pushes the Mac sends (a window's turn, a permission prompt, or a window
+// wrapped up) and, when one is tapped, opens the phone page on that window. It caches nothing; the page always
+// comes live from the Mac, and when the Mac cannot be reached a page load gets a page saying so.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
@@ -14,7 +14,7 @@ self.addEventListener('push', (e) => {
     icon: '/apple-touch-icon.png',
     badge: '/favicon-32.png',
     actions: Array.isArray(m.actions) ? m.actions : [],
-    data: { url: m.url || '/m', answer: m.answer || null },
+    data: { url: m.url || '/m', answer: m.answer || null, close: m.close || null },
   }));
 });
 
@@ -30,6 +30,20 @@ async function answer(n, action) {
     });
     const j = await r.json().catch(() => ({}));
     msg = r.ok ? (action === 'allow' ? 'Allowed.' : 'Denied. Claude will ask what to do instead.') : j.error || 'Could not answer.';
+  } catch { msg = 'Could not reach the Mac.'; }
+  return self.registration.showNotification(n.title, { body: msg, tag: n.tag, icon: '/apple-touch-icon.png', data: { url: n.data.url } });
+}
+
+// Close space pressed on a wrapped-up window's notice. The one-time code names the offer, and the Mac checks
+// again that the window is still wrapped up before it closes the herdr space.
+async function closeSpace(n) {
+  let msg;
+  try {
+    const r = await fetch(`/api/wrapped/close/${encodeURIComponent(n.data.close.code)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    const j = await r.json().catch(() => ({}));
+    msg = r.ok ? 'Space closed.' : j.error || 'Could not close the space.';
   } catch { msg = 'Could not reach the Mac.'; }
   return self.registration.showNotification(n.title, { body: msg, tag: n.tag, icon: '/apple-touch-icon.png', data: { url: n.data.url } });
 }
@@ -51,6 +65,7 @@ const TAP_WAIT = 2500;
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   if ((e.action === 'allow' || e.action === 'deny') && e.notification.data?.answer) return e.waitUntil(answer(e.notification, e.action));
+  if (e.action === 'close' && e.notification.data?.close) return e.waitUntil(closeSpace(e.notification));
   const url = new URL(e.notification.data?.url || '/m', self.location.origin).href;
   const w = new URL(url).searchParams.get('w');
   e.waitUntil((async () => {

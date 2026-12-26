@@ -120,3 +120,37 @@ test('the ntfy routes read, change, and test the setting', async () => {
     assert.deepEqual([bad.status, bad.json.error], [502, 'ntfy.sh did not take the message']);
   } finally { await h.close(); }
 });
+
+test('cleanActions keeps up to 3 view or http buttons with an https link, and drops a list with anything else', () => {
+  const view = { action: 'view', label: 'Open', url: 'https://example.com/a' };
+  const http = { action: 'http', label: 'Close space', url: 'https://mac.ts.net:8443/api/wrapped/close/abc', method: 'POST', clear: true };
+  assert.deepEqual(ntfyLib.cleanActions([view, http]), [view, http]);
+  assert.deepEqual(ntfyLib.cleanActions([{ ...view, method: 'PATCH', extra: 1 }]), [view], 'a view button has no method; other fields are dropped');
+  assert.deepEqual(ntfyLib.cleanActions([{ action: 'http', label: 'Go', url: 'https://x.example' }]), [{ action: 'http', label: 'Go', url: 'https://x.example' }]);
+  assert.deepEqual(ntfyLib.cleanActions([{ ...view, clear: false }]), [{ ...view, clear: false }]);
+  const bad = [
+    undefined, null, 'x', {}, [], [view, view, view, view],
+    [null], [{ ...view, action: 'broadcast' }], [{ ...view, action: undefined }],
+    [{ ...view, label: '' }], [{ ...view, label: '  ' }], [{ ...view, label: 5 }], [{ ...view, label: 'x'.repeat(41) }],
+    [{ ...view, url: 'http://example.com' }], [{ ...view, url: 'https://exa mple.com' }], [{ ...view, url: 5 }], [{ ...view, url: `https://e.com/${'a'.repeat(2000)}` }], [{ ...view, url: 'javascript:alert(1)' }],
+    [{ ...http, method: 'PATCH' }], [{ ...http, method: 'post' }], [{ ...http, clear: 'yes' }], [view, { ...http, url: 'ftp://x' }],
+  ];
+  for (const b of bad) assert.equal(ntfyLib.cleanActions(b), null, JSON.stringify(b)?.slice(0, 80));
+  assert.equal(ntfyLib.cleanActions([view, view, view]).length, 3);
+});
+
+test('send passes valid buttons through as ntfy actions and leaves invalid ones off, still sending the message', async () => {
+  const n = ntfyLib.createNtfy(tmpFile());
+  n.set({ on: true });
+  const fetch = mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200 }));
+  const errors = mock.method(console, 'error', () => {});
+  const http = { action: 'http', label: 'Close space', url: 'https://mac.ts.net:8443/api/wrapped/close/abc', method: 'POST', clear: true };
+  assert.equal(await n.send({ title: 'repo is wrapped up', brief: 'b', tag: 'wrapped', actions: [http] }), 'ok');
+  assert.deepEqual(JSON.parse(fetch.mock.calls[0].arguments[1].body).actions, [http]);
+  assert.equal(await n.send({ title: 't', brief: 'b', tag: 'wrapped', actions: [{ ...http, url: 'http://x' }] }), 'ok');
+  assert.equal('actions' in JSON.parse(fetch.mock.calls[1].arguments[1].body), false);
+  assert.deepEqual(errors.mock.calls.map((c) => c.arguments.join(' ')), ['ntfy: buttons left off (not valid)']);
+  await n.send({ title: 't', brief: 'b', tag: 'turn' });
+  assert.equal('actions' in JSON.parse(fetch.mock.calls[2].arguments[1].body), false);
+  assert.equal(errors.mock.calls.length, 1, 'no buttons asked for: nothing logged');
+});
