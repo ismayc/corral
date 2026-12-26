@@ -653,6 +653,25 @@ only allowed login is the one that owns the Mac in Tailscale; set
 `CORRAL_TAILSCALE_USERS` to change that. A public Tailscale Funnel request
 carries no login, so it gets nothing.
 
+### An iPhone widget
+
+A Claude widget on the iPhone can fetch only port 443, so two paths under
+the bare tailnet name carry it, and nothing else does:
+
+```sh
+tailscale serve --bg --https=443 --set-path /corral-overview http://127.0.0.1:8777/api/overview
+tailscale serve --bg --https=443 --set-path /corral-act http://127.0.0.1:8777/api/act
+```
+
+The first is the window list (a GET). With `?acts=1` each window also gets
+the one-time codes of its buttons: Allow and Deny on a permission prompt,
+Recommended on a question that marks one answer "(Recommended)", and your
+ntfy quick replies (default `go` and `/wrap-up`) on a finished turn. The
+second takes a POST of one of those codes. A code stays the same while its
+window's state does, works once (with its siblings), and lasts at most a
+day; a refused press says why in the reply. Both need an allowed login, as
+above.
+
 ### Turn it off
 
 ```sh

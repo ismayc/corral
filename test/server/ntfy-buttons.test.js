@@ -60,7 +60,7 @@ test('a permission prompt\'s ntfy notice has Allow and Deny; Allow types 1 and u
   assert.ok(c.logs.includes('ntfy button api: permission 1: 200'));
   assert.deepEqual(await c.srv.useAct(deny), { status: 409, error: 'This button is unknown or was already used.' });
   assert.deepEqual(await c.srv.useAct(allow), { status: 409, error: 'This button is unknown or was already used.' });
-  assert.ok(c.logs.includes('ntfy button refused: unknown or used code'));
+  assert.ok(c.logs.includes('button refused: unknown or used code'));
   await tick(10);
   assert.deepEqual(c.sent(), [], 'an unknown code sends no notice');
 });

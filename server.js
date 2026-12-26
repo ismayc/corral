@@ -128,8 +128,13 @@ function requestAccess(req) {
   // An iPhone widget may fetch only port 443, so `tailscale serve --https=443 --set-path /corral-overview
   // http://127.0.0.1:8777/api/overview` forwards that one read under the bare tailnet name. Only that GET
   // is let in there: every other path and method still needs the Corral port.
+  // The widget's buttons go the same way: `tailscale serve --https=443 --set-path /corral-act
+  // http://127.0.0.1:8777/api/act` forwards POST /api/act/<code>, which only a valid one-time code can use.
   const bare = tailnet && host === tailnet.host.replace(/:\d+$/, '');
-  if (bare && req.method === 'GET' && (req.url || '').split('?')[0] === '/api/overview' && tailnet.logins.has(login)) return { remote: true, login, origins: new Set() };
+  const path = (req.url || '').split('?')[0];
+  const widgetRead = req.method === 'GET' && path === '/api/overview';
+  const widgetButton = req.method === 'POST' && /^\/api\/act\/[0-9a-f]{32}$/.test(path);
+  if (bare && (widgetRead || widgetButton) && tailnet.logins.has(login)) return { remote: true, login, origins: new Set() };
   return null;
 }
 
@@ -2360,15 +2365,46 @@ function questionNotice(w) {
 // page's would be (answerPrompt and answerQuestion compare the key; a reply needs Claude idle with nothing
 // typed), and a refusal comes back as an ntfy notice saying why.
 const ACT_TTL = 24 * 3600 * 1000;
-const actCodes = new Map(); // code -> {windowId, label, act: {type, choice, key, text}, created}
+const actCodes = new Map(); // code -> {windowId, label, act: {type, choice, key, text}, created, from?: 'widget', state?}
 function actButtons(w, buttons) {
   const now = Date.now();
-  for (const [code, a] of actCodes) if (a.windowId === w.id || now - a.created > ACT_TTL) actCodes.delete(code);
+  for (const [code, a] of actCodes) if ((a.windowId === w.id && !a.from) || now - a.created > ACT_TTL) actCodes.delete(code);
   if (!tailnet?.served || !buttons.length) return null;
   return buttons.map(({ label, act }) => {
     const code = crypto.randomBytes(16).toString('hex');
     actCodes.set(code, { windowId: w.id, label: w.label, act, created: now });
     return { action: 'http', label: label.slice(0, 40), url: `${tailnet.origin}/api/act/${code}`, method: 'POST', clear: true };
+  });
+}
+// The same buttons on the iPhone widget (Chester, December 25, 2026: "Can the Claude widget also have added
+// functionality built in similar to these new features?"): Allow and Deny on a permission prompt, Recommended on
+// a question that marks one, and the quick replies on a finished turn, as [{label, code}] for one overview row.
+// The codes stay the same while the window's state does, so each widget read gets the ones it had, and they are
+// kept apart from the ntfy codes (a notice does not drop the widget's, nor the widget's a notice's).
+function widgetActs(r) {
+  const c = r.claude;
+  let state = null;
+  let buttons = [];
+  if (r.prompt?.key && c?.waitingFor === 'permission prompt') {
+    state = `p:${r.prompt.key}`;
+    buttons = [{ label: 'Allow', act: { type: 'permission', choice: '1', key: r.prompt.key } }, { label: 'Deny', act: { type: 'permission', choice: 'deny', key: r.prompt.key } }];
+  } else if (r.question?.key && !r.question.multi) {
+    const pick = r.question.options?.find((o) => !o.free && /\(Recommended\)/.test(o.label));
+    state = `q:${r.question.key}`;
+    if (pick) buttons = [{ label: 'Recommended', act: { type: 'question', choice: pick.n, key: r.question.key } }];
+  } else if (c?.status === 'idle' && !c.waitingFor && !c.cleared && !c.compacted && !c.wrapped && !r.queued) {
+    state = `t:${c.since}`;
+    buttons = ntfy.view().replies.map((text) => ({ label: text, act: { type: 'type', text } }));
+  }
+  const now = Date.now();
+  const mine = [...actCodes].filter(([, a]) => a.from === 'widget' && a.windowId === r.id);
+  if (mine.length && mine[0][1].state === state && now - mine[0][1].created <= ACT_TTL) return mine.map(([code, a]) => ({ label: a.button, code }));
+  for (const [code] of mine) actCodes.delete(code);
+  if (!tailnet?.served) return [];
+  return buttons.map(({ label, act }) => {
+    const code = crypto.randomBytes(16).toString('hex');
+    actCodes.set(code, { windowId: r.id, label: r.label, button: label, act, created: now, from: 'widget', state });
+    return { label, code };
   });
 }
 // A quick reply: typed into the window only while its Claude is idle with nothing in its input box.
@@ -2383,10 +2419,10 @@ async function useAct(code) {
   if (typeof code !== 'string' || !/^[0-9a-f]{32}$/.test(code)) return { status: 400, error: 'bad code' };
   const a = actCodes.get(code);
   if (!a) {
-    console.log('ntfy button refused: unknown or used code');
+    console.log('button refused: unknown or used code');
     return { status: 409, error: 'This button is unknown or was already used.' };
   }
-  for (const [k, o] of actCodes) if (o.windowId === a.windowId) actCodes.delete(k);
+  for (const [k, o] of actCodes) if (o.windowId === a.windowId && o.from === a.from) actCodes.delete(k);
   const s = sessions.get(a.windowId);
   let r;
   if (Date.now() - a.created > ACT_TTL) r = { status: 409, error: 'the button is more than 24 hours old' };
@@ -2396,10 +2432,11 @@ async function useAct(code) {
   else if (a.act.type === 'question') r = answerQuestion(s, a.act.choice, a.act.key);
   else r = typeReply(s, a.act.text);
   const what = a.act.type === 'type' ? 'reply' : `${a.act.type} ${a.act.choice}`;
-  console.log(`ntfy button ${a.label}: ${what}: ${r.status}${r.error ? ` ${r.error}` : ''}`);
+  console.log(`${a.from || 'ntfy'} button ${a.label}: ${what}: ${r.status}${r.error ? ` ${r.error}` : ''}`);
   if (r.status === 200) return { status: 200, ok: true };
   const why = `${r.error[0].toUpperCase()}${r.error.slice(1)}`.replace(/([^.])$/, '$1.');
-  ntfy.send({ title: `${a.label}: not sent`, brief: why, tag: 'act' });
+  // The widget shows the refusal itself, from this answer.
+  if (!a.from) ntfy.send({ title: `${a.label}: not sent`, brief: why, tag: 'act' });
   return { status: 409, error: `Not sent: ${r.error}` };
 }
 
@@ -3630,7 +3667,10 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/weekly' && req.method === 'GET') return send(res, 200, weekly());
   if (url.pathname === '/api/overview' && req.method === 'GET') {
-    return send(res, 200, { machine: thisMacName(), sessions: overview(), limits: limits.read(LIMITS_FILE), battery });
+    const rows = overview();
+    // The iPhone widget asks with ?acts=1 for the codes of its buttons (widgetActs).
+    if (url.searchParams.get('acts') === '1') for (const r of rows) r.acts = widgetActs(r);
+    return send(res, 200, { machine: thisMacName(), sessions: rows, limits: limits.read(LIMITS_FILE), battery });
   }
   if (url.pathname === '/api/locate' && req.method === 'GET') {
     // Says where files are on the Mac, so only the Mac's own page may ask.
@@ -4047,7 +4087,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, windowEta, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runLimitGo, wrapCloses, closeWrapped, deliver, useAct, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runLimitGo, wrapCloses, closeWrapped, deliver, useAct, widgetActs, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

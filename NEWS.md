@@ -14,6 +14,13 @@ in `package.json`.
   turn" notice. A new Alerts setting, "Close a space after /wrap-up", turns
   it off.
 
+- **Buttons for the iPhone widget** (December 25, 2026). The overview read
+  with `?acts=1` gives each window the one-time codes of its buttons (Allow
+  and Deny, Recommended, and the quick replies), and a POST of a code to
+  `/corral-act/<code>` under the bare tailnet name presses it, as an ntfy
+  button does. Widget and ntfy codes do not cancel each other. See "An
+  iPhone widget" in the README for the `tailscale serve` path.
+
 - **Projected end time on phone cards** (December 25, 2026). When Claude
   gives a clock end time for a long job ("should end at about 7:18 PM",
   "New end time: about 15:35"), the window's card shows "Ends ~7:18 PM · in
