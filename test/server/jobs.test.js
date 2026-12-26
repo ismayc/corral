@@ -135,7 +135,7 @@ test('each Mac has its own first look, and one that cannot be asked keeps what w
   });
 });
 
-test('the server asks each Mac afresh, sends a failure to the phone and ntfy, and sends none with the setting off', async () => {
+test('the server asks each Mac afresh, sends a failure to the phone (not also ntfy), and sends none with the setting off', async () => {
   const c = setup();
   mock.method(console, 'log', () => {});
   const ua = makeSub();
@@ -151,12 +151,12 @@ test('the server asks each Mac afresh, sends a failure to the phone and ntfy, an
   await tick(10);
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(JSON.parse(decryptPush(ua, fetch.mock.calls[0].arguments[1].body).text).title, 'a failed');
-  assert.deepEqual(sent.mock.calls[0].arguments, [{ title: 'a failed', brief: 'A scheduled Claude job failed.', tag: 'job' }]);
+  assert.equal(sent.mock.callCount(), 0, 'one channel: Web Push has it');
   exit = 0;
   await c.srv.checkJobs();
   exit = 1;
   c.srv.state.push.prefs.jobs = false;
   assert.equal((await c.srv.checkJobs()).length, 1);
   await tick(10);
-  assert.deepEqual([fetch.mock.callCount(), sent.mock.callCount()], [1, 1]);
+  assert.deepEqual([fetch.mock.callCount(), sent.mock.callCount()], [1, 0]);
 });

@@ -12,8 +12,17 @@ in `package.json`.
   "repo closed", or "repo not closed" and why. It goes through the ntfy app
   when ntfy is on, else as a notification, and it replaces that turn's "your
   turn" notice. A new Alerts setting, "Close a space after /wrap-up", turns
-  it off. Another, **Only the wrap-up notice** under the ntfy switch, limits
-  ntfy to that notice, so the other notices come only as notifications.
+  it off.
+
+- **Buttons on ntfy notices** (December 25, 2026). **Allow** and **Deny**
+  on a permission prompt, **Recommended** on a question with an answer
+  marked so, and quick replies on "your turn" ("go" and "/wrap-up" by
+  default, set under the ntfy switch). They work from the notice itself.
+  Each posts a one-time code to Corral's tailnet address, and Corral checks
+  the window again first. With ntfy on, those notices (and the wrap-up
+  close) go to ntfy alone and the rest stay Corral notifications, so nothing
+  comes twice; **Only the wrap-up notice** is gone. Questions get a notice of
+  their own (Alerts: "Claude asks a question").
 
 - **Rename a space and its folder** from the space's right-click (⋯) menu on
   the Mac page: Rename space…. Check shows what stops the rename (a folder of

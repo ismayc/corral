@@ -138,7 +138,7 @@ test('a window in a space closes with its space, waits, then opens again in a ne
   assert.ok(back);
   await tick(10);
   assert.deepEqual(c.pushes().map((p) => [p.title, p.body, p.url]), [['Spaced is back', 'OK, we will wait for Riya until December 2.', `/m?w=${back.id}`]]);
-  assert.deepEqual(c.ntfy.mock.calls[0].arguments[0], { title: 'Spaced is back', brief: 'A window you closed until now is open again.', tag: 'until' });
+  assert.equal(c.ntfy.mock.callCount(), 0, 'one channel: Web Push has it');
 }));
 
 test('a window with no space closes alone; a failed reopen is kept with its error; Open now and Forget work', () => withServer(async ({ c, req, herdr, spaced }) => {

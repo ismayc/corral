@@ -1464,8 +1464,7 @@ async function openUntil(item, why) {
   }
   until.remove(item.id);
   console.log(`reopened ${item.label} (${why})`);
-  pushAll({ title: `${item.label} is back`, body: (item.note || 'Its window is open again, with the conversation where you left it.').slice(0, 220), tag: r.id, url: `/m?w=${r.id}` });
-  ntfy.send({ title: `${item.label} is back`, brief: 'A window you closed until now is open again.', tag: 'until' });
+  deliver({ kind: 'until', brief: 'A window you closed until now is open again.', title: `${item.label} is back`, body: (item.note || 'Its window is open again, with the conversation where you left it.').slice(0, 220), tag: r.id, url: `/m?w=${r.id}` });
   return r;
 }
 let untilRunning = false;
@@ -2182,7 +2181,7 @@ function loadPush() {
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
   // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
   // wrapped: close a window's herdr space once its /wrap-up finished with the work pushed (wrapCloses below).
-  push.prefs = { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true, ...push.prefs };
+  push.prefs = { turn: true, permission: true, question: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -2200,6 +2199,17 @@ async function pushAll(message) {
   const keep = push.subs.filter((_, i) => results[i] !== 'gone');
   if (keep.length !== push.subs.length) { push.subs = keep; savePush(); }
   return results;
+}
+
+// Sends one notice by one channel (Chester, December 25, 2026: notices with buttons go to ntfy, "nothing
+// comes twice"). With ntfy on, the kinds in NTFY_KINDS (the ones that can carry buttons, which an iPhone shows
+// only in the ntfy app) go to ntfy alone, and every other kind to Web Push alone, or to ntfy when no device
+// has Web Push. Web Push gets the whole event; ntfy, on a public server, only the window's name, the reason,
+// and the buttons (ntfyActions).
+const NTFY_KINDS = new Set(['permission', 'question', 'turn', 'wrapped']);
+function deliver({ kind, brief, ntfyActions, ...e }) {
+  if (ntfy.on && (NTFY_KINDS.has(kind) || !push.subs.length)) return ntfy.send({ title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}) });
+  return pushAll(e);
 }
 
 // Seconds since the Mac last saw a key or the mouse, from IOKit's HIDIdleTime (nanoseconds).
@@ -2247,13 +2257,15 @@ function watchWindows() {
   if (mutedChanged) savePush();
   const asked = claudeAsks(live); // read even with nothing to send to, so turning one on later sends no old message
   wrapCloses(live); // also with nothing to send to: closing is not a notice
-  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); turnHeld.clear(); watchPrimed = false; alerts.reset(); return; }
+  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); turnHeld.clear(); questionSeen.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
     const st = !w.claude ? 'shell' : isPrompt(w.claude) ? 'permission' : w.claude.status;
     // Before the first look, every window's state is old news; after it, a new window counts as just started.
     const was = lastSeen.has(w.id) ? lastSeen.get(w.id) : watchPrimed ? 'new' : st;
     lastSeen.set(w.id, st);
+    const asking = questionNotice(w);
+    if (asking) events.push(asking);
     if (was === st || w.muted) continue;
     if (st === 'permission' && push.prefs.permission) {
       const p = permissionPrompt(w.id);
@@ -2264,10 +2276,16 @@ function watchWindows() {
         title: `${w.label} needs permission`, body: (what.slice(0, 4).join(' · ') || 'Claude is asking before it goes on').slice(0, 220),
         tag: w.id, url: `/m?w=${w.id}`,
         // Allow and Deny on the notification itself, where the phone shows them (not on an iPhone).
-        ...(p ? { answer: { id: w.id, key: w.askKey }, actions: [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }] } : {}),
+        ...(p ? {
+          answer: { id: w.id, key: w.askKey }, actions: [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }],
+          ntfyActions: actButtons(w, [{ label: 'Allow', act: { type: 'permission', choice: '1', key: w.askKey } }, { label: 'Deny', act: { type: 'permission', choice: 'deny', key: w.askKey } }]),
+        } : {}),
       });
     } else if (was === 'busy' && st === 'idle' && push.prefs.turn) {
-      const turn = { kind: 'turn', brief: 'Claude finished and is waiting for you.', title: `${w.label}: your turn`, body: 'Claude finished and is waiting for you.', tag: w.id, url: `/m?w=${w.id}` };
+      const turn = {
+        kind: 'turn', brief: 'Claude finished and is waiting for you.', title: `${w.label}: your turn`, body: 'Claude finished and is waiting for you.', tag: w.id, url: `/m?w=${w.id}`,
+        ntfyActions: actButtons(w, ntfy.view().replies.map((text) => ({ label: text, act: { type: 'type', text } }))),
+      };
       // A turn that ended on /wrap-up waits for the close, whose notice stands in for it (Chester, December 25,
       // 2026: the Corral notice and then the ntfy one were one too many). It goes after all if git still shows
       // work left to push after TURN_HOLD, since then nothing is closed.
@@ -2281,15 +2299,83 @@ function watchWindows() {
     else if (Date.now() - held.at >= TURN_HOLD) { turnHeld.delete(id); events.push(held.turn); }
   }
   for (const id of lastSeen.keys()) if (!live.some((w) => w.id === id)) lastSeen.delete(id);
+  for (const id of questionSeen.keys()) if (!live.some((w) => w.id === id)) questionSeen.delete(id);
   watchPrimed = true;
   if (push.prefs.asked) events.push(...asked);
   events.push(...earlyWarnings(live));
   if (!events.length || (push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) return;
-  // Web Push gets the whole event; ntfy, on a public server, only the window's name and the reason.
-  for (const { kind, brief, ...e } of events) {
-    pushAll(e);
-    ntfy.send({ title: e.title, brief, tag: kind });
+  for (const e of events) deliver(e);
+}
+
+// A question Claude asks (its AskUserQuestion dialog) gets a notice each time a new one opens, also the next
+// question of the same dialog (its key changes). Its ntfy copy has one button when an answer is marked
+// "(Recommended)": that answer. The answers' words never go to ntfy, whose topic anyone with its name can read.
+const questionSeen = new Map(); // window id -> the key of the question last seen open
+function questionNotice(w) {
+  if (w.claude?.waitingFor !== 'input needed') { questionSeen.delete(w.id); return null; }
+  const s = sessions.get(w.id);
+  const q = s ? windowQuestion(s, w.claude) : null;
+  if (!q || questionSeen.get(w.id) === q.key) return null;
+  questionSeen.set(w.id, q.key);
+  if (!watchPrimed || w.muted || !push.prefs.question) return null;
+  const pick = q.multi ? null : q.options.find((o) => !o.free && /\(Recommended\)/.test(o.label));
+  return {
+    kind: 'question', brief: 'Claude is asking a question.', title: `${w.label} asks`, body: q.text.slice(0, 220),
+    tag: w.id, url: `/m?w=${w.id}`,
+    ntfyActions: actButtons(w, pick ? [{ label: 'Recommended', act: { type: 'question', choice: pick.n, key: q.key } }] : []),
+  };
+}
+
+// Buttons on ntfy notices (Chester, December 25, 2026: answer from the notice, and quick replies on "your
+// turn"). Each button is an ntfy http action, which the phone sends from the notice itself, without opening
+// the app. It posts a random one-time code to POST /api/act/<code> through Corral's tailnet address, so
+// buttons go only when `tailscale serve` carries that address; anyone reading the topic sees the link, but no
+// device outside the tailnet can reach it. A new notice for a window drops the codes of its older notices,
+// and using one code drops its siblings, so a notice is answered once. The answer is checked as the phone
+// page's would be (answerPrompt and answerQuestion compare the key; a reply needs Claude idle with nothing
+// typed), and a refusal comes back as an ntfy notice saying why.
+const ACT_TTL = 24 * 3600 * 1000;
+const actCodes = new Map(); // code -> {windowId, label, act: {type, choice, key, text}, created}
+function actButtons(w, buttons) {
+  const now = Date.now();
+  for (const [code, a] of actCodes) if (a.windowId === w.id || now - a.created > ACT_TTL) actCodes.delete(code);
+  if (!tailnet?.served || !buttons.length) return null;
+  return buttons.map(({ label, act }) => {
+    const code = crypto.randomBytes(16).toString('hex');
+    actCodes.set(code, { windowId: w.id, label: w.label, act, created: now });
+    return { action: 'http', label: label.slice(0, 40), url: `${tailnet.origin}/api/act/${code}`, method: 'POST', clear: true };
+  });
+}
+// A quick reply: typed into the window only while its Claude is idle with nothing in its input box.
+function typeReply(s, text) {
+  const c = windowClaude(s);
+  if (!c) return { status: 409, error: 'Claude is no longer running in its window' };
+  if (c.status !== 'idle' || c.waitingFor) return { status: 409, error: c.status === 'busy' ? 'Claude is working again' : 'Claude is waiting for an answer' };
+  if (queueLib.inputDraft(screenLines(s.id, true)) !== '') return { status: 409, error: 'something is typed in its input box' };
+  return typePrompt(s, text);
+}
+async function useAct(code) {
+  if (typeof code !== 'string' || !/^[0-9a-f]{32}$/.test(code)) return { status: 400, error: 'bad code' };
+  const a = actCodes.get(code);
+  if (!a) {
+    console.log('ntfy button refused: unknown or used code');
+    return { status: 409, error: 'This button is unknown or was already used.' };
   }
+  for (const [k, o] of actCodes) if (o.windowId === a.windowId) actCodes.delete(k);
+  const s = sessions.get(a.windowId);
+  let r;
+  if (Date.now() - a.created > ACT_TTL) r = { status: 409, error: 'the button is more than 24 hours old' };
+  else if (!s || s.exited) r = { status: 409, error: 'its window is closed' };
+  else if (!s.tmux) r = { status: 409, error: 'this window has no tmux session' };
+  else if (a.act.type === 'permission') r = answerPrompt(s, a.act.choice, a.act.key);
+  else if (a.act.type === 'question') r = answerQuestion(s, a.act.choice, a.act.key);
+  else r = typeReply(s, a.act.text);
+  const what = a.act.type === 'type' ? 'reply' : `${a.act.type} ${a.act.choice}`;
+  console.log(`ntfy button ${a.label}: ${what}: ${r.status}${r.error ? ` ${r.error}` : ''}`);
+  if (r.status === 200) return { status: 200, ok: true };
+  const why = `${r.error[0].toUpperCase()}${r.error.slice(1)}`.replace(/([^.])$/, '$1.');
+  ntfy.send({ title: `${a.label}: not sent`, brief: why, tag: 'act' });
+  return { status: 409, error: `Not sent: ${r.error}` };
 }
 
 // Closing a wrapped-up window's space by itself (Chester, December 25, 2026: "can wrap-up be followed
@@ -2359,10 +2445,7 @@ async function closeWrapped(target) {
   const title = why ? `${target.label} not closed` : `${target.label} closed`;
   const body = why ? `${why[0].toUpperCase()}${why.slice(1)}.` : 'Its /wrap-up finished with the work pushed, so Corral closed its herdr space. The folder stays.';
   console.log(why ? `wrapped close refused for ${target.label} (${target.windowId}): ${why}` : `wrapped close: ${target.label} (${target.windowId})`);
-  if (!target.muted && !(push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) {
-    if (ntfy.on) ntfy.send({ title, brief: body, tag: 'wrapped' });
-    else pushAll({ title, body, tag: `${target.windowId}-wrapped`, url: `/m?w=${target.windowId}` });
-  }
+  if (!target.muted && !(push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) deliver({ kind: 'wrapped', brief: body, title, body, tag: `${target.windowId}-wrapped`, url: `/m?w=${target.windowId}` });
   return why ? { status: 409, error: `Not closed: ${why}.` } : r;
 }
 // Messages Claude sent with its PushNotification tool (lib/asks.js), one event each, for windows not muted.
@@ -2434,10 +2517,7 @@ function checkBattery(now = Date.now()) {
     events.push(batteryLib.markEvent(battery.pct, labels));
   }
   if (!push.prefs.battery) return events;
-  for (const { kind, brief, ...e } of events) {
-    pushAll(e);
-    ntfy.send({ title: e.title, brief, tag: kind });
-  }
+  for (const e of events) deliver(e);
   return events;
 }
 // A window keeps its mark until its Claude starts a new turn: it has to stop working (or be waiting) once,
@@ -2461,10 +2541,7 @@ const jobWatch = jobsLib.createJobWatch();
 async function checkJobs() {
   const events = jobWatch.step((await jobs.list(true)).machines);
   if (!push.prefs.jobs) return events;
-  for (const { kind, brief, ...e } of events) {
-    pushAll(e);
-    ntfy.send({ title: e.title, brief, tag: kind });
-  }
+  for (const e of events) deliver(e);
   return events;
 }
 
@@ -3277,6 +3354,13 @@ const server = http.createServer(async (req, res) => {
   }
   const url = new URL(req.url, `http://${req.headers.host}`);
   const mutating = req.method !== 'GET' && req.method !== 'HEAD';
+  // A button on an ntfy notice (useAct): the ntfy app posts it with no Origin and no body, so its one-time
+  // code stands in for both checks. It still needs a tailnet login or this Mac.
+  const button = req.method === 'POST' && url.pathname.match(/^\/api\/act\/([^/]*)$/);
+  if (button) {
+    const { status, ...r } = await useAct(button[1]);
+    return send(res, status, r);
+  }
   if (mutating) {
     if (!access.origins.has(req.headers.origin || '')) return send(res, 403, { error: 'bad origin' });
     if (!(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'json only' });
@@ -3744,7 +3828,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'asked', 'away', 'awake', 'context', 'limits', 'battery', 'jobs', 'wrapped']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'question', 'asked', 'away', 'awake', 'context', 'limits', 'battery', 'jobs', 'wrapped']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -3891,7 +3975,7 @@ module.exports = {
     get battery() { return battery; },
     set hooksOn(v) { hooksOn = v; },
     get liveRows() { return liveRows; }, set liveRows(v) { liveRows = v; },
-    wrapSeen, turnHeld,
+    wrapSeen, turnHeld, questionSeen, actCodes,
     get wrapPrimed() { return wrapPrimed; },
     set rootCache(v) { rootCache = v; },
   },
@@ -3902,7 +3986,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, wrapCloses, closeWrapped, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, wrapCloses, closeWrapped, deliver, useAct, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

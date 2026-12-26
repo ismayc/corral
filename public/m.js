@@ -1915,6 +1915,7 @@ async function renderNotify() {
     kids.push(p(`Notifications are on for this ${/iPhone/.test(navigator.userAgent) ? 'iPhone' : 'device'}.`, 'state'),
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
+      pref('question', 'Claude asks a question', 'Each question it asks, with a Recommended button in the ntfy app when an answer is marked so.'),
       pref('wrapped', 'Close a space after /wrap-up', 'When a window\'s /wrap-up finishes with the work pushed, Corral closes its herdr space and windows (the folder stays) and sends one notice: closed, or why not. It goes through ntfy when ntfy is on, else as a notification.'),
       pref('asked', 'Claude sends a notification', 'Claude used its PushNotification tool, as when you asked it to tell you when a long task ends. The phone shows its message; ntfy says only that one came.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 80% of the lowest point where the last 4 conversations auto-compacted (160k until 4 are seen).'),
@@ -1942,13 +1943,18 @@ async function ntfySection() {
   box.checked = n.on;
   box.onchange = () => set({ on: box.checked }, box.checked ? 'ntfy is on. Subscribe to the topic in the ntfy app.' : 'ntfy is off.');
   const kids = [head, h('label', { class: 'row' }, h('span', {}, 'Also send to the ntfy app',
-    h('small', {}, 'For a phone where these notifications do not arrive. Sends the window\'s name and why, nothing more, at the same moments as notifications (by default a permission prompt or a finished turn, while you are away from the Mac).')), box)];
+    h('small', {}, 'For a phone where these notifications do not arrive, and for buttons on an iPhone. Sends the window\'s name and why, nothing more.')), box)];
   if (n.on) {
-    const only = h('input', { type: 'checkbox' });
-    only.checked = n.only === 'wrapped';
-    only.onchange = () => set({ only: only.checked ? 'wrapped' : 'all' }, only.checked ? 'ntfy now gets only the wrap-up notice.' : 'ntfy now gets every notice.');
-    kids.push(h('label', { class: 'row' }, h('span', {}, 'Only the wrap-up notice',
-      h('small', {}, 'Sends ntfy just the notice that a space was closed after /wrap-up, or why not. Every other notice stays a notification only.')), only));
+    // Quick replies: up to 3 words, comma separated, offered as buttons on a "your turn" notice.
+    const replies = h('input', { type: 'text', class: 'replies', style: 'flex:1;min-width:0;font-size:16px', value: n.replies.join(', '), 'aria-label': 'Quick replies' });
+    const saveReplies = () => {
+      const list = replies.value.split(',').map((t) => t.trim()).filter(Boolean);
+      set({ replies: list }, list.length ? `Quick replies: ${list.join(', ')}.` : 'No quick replies.');
+    };
+    kids.push(h('p', {}, 'With ntfy on, permission prompts, questions, "your turn", and the wrap-up close come only to ntfy, with buttons you press on the notice itself; other notices come as notifications.'),
+      h('label', { class: 'row' }, h('span', {}, 'Quick replies',
+        h('small', {}, 'Up to 3, comma separated, each up to 40 characters. Each is a button on "your turn" that types it into the window. Anyone with the topic name sees them.'))),
+      h('div', { class: 'btns' }, replies, h('button', { onclick: saveReplies }, 'Save replies')));
     kids.push(h('p', {}, 'In the ntfy app, subscribe to this topic on ntfy.sh. Keep it private: anyone with the name can read the messages.'),
       h('p', { class: 'topic' }, h('a', { href: n.url, target: '_blank', rel: 'noopener' }, n.topic)),
       h('div', { class: 'btns' },

@@ -6,7 +6,7 @@ const { phone, settle, unloadPage, fire } = require('../helpers/m');
 test.afterEach(async () => { await settle(); unloadPage(); });
 
 const TOPIC = 'corral-abcdefghijklmnopqrstuvwx';
-const ON = { on: true, topic: TOPIC, server: 'https://ntfy.sh', url: `https://ntfy.sh/${TOPIC}` };
+const ON = { on: true, topic: TOPIC, replies: ['go', '/wrap-up'], server: 'https://ntfy.sh', url: `https://ntfy.sh/${TOPIC}` };
 const OFF = { on: false, topic: null, server: 'https://ntfy.sh', url: null };
 async function alerts(routes) {
   const p = await phone([], { routes: { 'GET /api/push': { key: 'k', devices: 0, prefs: { awake: true } }, ...routes } });
@@ -64,27 +64,28 @@ test('Copy, Send a test, and New topic do what they say, and failures say so', a
   assert.equal(p.$('#toast').textContent, 'Could not copy. Press and hold the topic instead.');
 });
 
-test('with ntfy on, a switch limits it to the wrapped-up notice and back', async () => {
-  let state = { ...ON, only: null };
-  const p = await alerts({ 'GET /api/ntfy': () => state, 'POST /api/ntfy': (req) => { state = { ...state, only: req.body.only === 'wrapped' ? 'wrapped' : null }; return state; } });
-  const onlyBox = () => p.$$('#notifybody label.row').find((l) => /Only the wrap-up notice/.test(l.textContent)).querySelector('input');
-  assert.equal(onlyBox().checked, false);
-  onlyBox().checked = true;
-  fire(onlyBox(), 'change');
+test('with ntfy on, the quick replies show and Save replies sends them as a list', async () => {
+  let state = ON;
+  const p = await alerts({ 'GET /api/ntfy': () => state, 'POST /api/ntfy': (req) => { state = { ...state, replies: req.body.replies }; return state; } });
+  const field = () => p.$('#notifybody input.replies');
+  assert.equal(field().value, 'go, /wrap-up');
+  assert.ok(p.$$('#notifybody p').some((x) => /come only to ntfy, with buttons you press on the notice itself/.test(x.textContent)));
+  field().value = ' commit ,, go on , ';
+  p.button('Save replies').click();
   await settle();
-  assert.deepEqual(p.api.called('POST', '/api/ntfy').at(-1).body, { only: 'wrapped' });
-  assert.equal(p.$('#toast').textContent, 'ntfy now gets only the wrap-up notice.');
-  assert.equal(onlyBox().checked, true);
-  onlyBox().checked = false;
-  fire(onlyBox(), 'change');
+  assert.deepEqual(p.api.called('POST', '/api/ntfy').at(-1).body, { replies: ['commit', 'go on'] });
+  assert.equal(p.$('#toast').textContent, 'Quick replies: commit, go on.');
+  assert.equal(field().value, 'commit, go on');
+  field().value = '  ';
+  p.button('Save replies').click();
   await settle();
-  assert.deepEqual(p.api.called('POST', '/api/ntfy').at(-1).body, { only: 'all' });
-  assert.equal(p.$('#toast').textContent, 'ntfy now gets every notice.');
+  assert.deepEqual(p.api.called('POST', '/api/ntfy').at(-1).body, { replies: [] });
+  assert.equal(p.$('#toast').textContent, 'No quick replies.');
 });
 
-test('with ntfy off, the wrapped-only switch is not shown', async () => {
+test('with ntfy off, the quick replies are not shown', async () => {
   const p = await alerts({ 'GET /api/ntfy': OFF });
-  assert.ok(!p.$$('#notifybody label.row').some((l) => /Only the wrap-up notice/.test(l.textContent)));
+  assert.equal(p.$('#notifybody input.replies'), null);
 });
 
 test('the sheet says so when the ntfy setting cannot be read', async () => {

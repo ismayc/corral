@@ -137,10 +137,29 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   the public server, so a message says only the window's name and why
   ("needs permission", "your turn"), never what Claude asked or wrote. **New
   topic** replaces the topic, and **Send a test** checks the path.
-  **Only the wrap-up notice**, under the ntfy switch, sends ntfy just the
-  notice that a space was closed after `/wrap-up`, or why not (see "Close a
-  wrapped-up space by itself"); every other notice then comes only as a
-  notification. **Send a test** still goes.
+
+  With ntfy on, each notice comes by one channel only. Permission prompts,
+  questions, "your turn", and the wrap-up close go to ntfy, since an iPhone
+  shows buttons only there; the others (limits, battery, jobs, Claude's own
+  notifications) stay Corral notifications, or go to ntfy when no device
+  has notifications on. The buttons work from the notice itself, without
+  opening the ntfy app (on an iPhone, press and hold the notice):
+
+  - **Allow** and **Deny** on a permission prompt.
+  - **Recommended** on a question when one answer is marked
+    "(Recommended)". The answers' words never go to ntfy.
+  - **Quick replies** on "your turn": up to 3 words, set under the ntfy
+    switch (by default "go" and "/wrap-up"). Each types its words into the
+    window, only while Claude is idle with nothing typed.
+
+  Each button posts a random one-time code to Corral's tailnet address, so
+  buttons need Corral served on the tailnet (`npm run tailscale`). Anyone
+  who reads the topic sees the link, but no device outside your tailnet can
+  reach it. A new notice for a window cancels the buttons of its older
+  ones, a notice is answered once, and a code works for 24 hours. Corral
+  checks the prompt again before it answers; when it refuses, an ntfy notice
+  says why. A question now gets its own notice under Alerts ("Claude asks a
+  question"), one for each question of a dialog.
 - **Categories** you define, with collapsible groups. To move a space,
   right-click it (or use its ⋯ button) and pick a group, or drag it onto any
   group's header or rows. Cmd-click or Shift-click to select several spaces
