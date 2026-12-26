@@ -136,14 +136,11 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   [ntfy app](https://ntfy.sh). Anyone who knows a topic's name can read it on
   the public server, so a message says only the window's name and why
   ("needs permission", "your turn"), never what Claude asked or wrote. **New
-  topic** replaces the topic, and **Send a test** checks the path. The
-  wrapped-up notice has a **Close space** button in the ntfy app, which
-  shows on an iPhone (see "Close a wrapped-up space in one click"). Its link
-  names Corral's tailnet address and a one-time code, which anyone reading
-  the topic can see but which no device outside your tailnet can reach.
-  **Only the wrapped-up notice**, under the ntfy switch, sends ntfy just that
-  notice (and the one saying why a tap did not close a space); every other
-  notice then comes only as a notification. **Send a test** still goes.
+  topic** replaces the topic, and **Send a test** checks the path.
+  **Only the wrap-up notice**, under the ntfy switch, sends ntfy just the
+  notice that a space was closed after `/wrap-up`, or why not (see "Close a
+  wrapped-up space by itself"); every other notice then comes only as a
+  notification. **Send a test** still goes.
 - **Categories** you define, with collapsible groups. To move a space,
   right-click it (or use its ⋯ button) and pick a group, or drag it onto any
   group's header or rows. Cmd-click or Shift-click to select several spaces
@@ -206,31 +203,27 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
-- **Close a wrapped-up space in one click.** When `/wrap-up` was the last
-  prompt in a window, Claude has finished, and git shows no commit left to
-  push (or the folder is outside git), the space moves under "Wrapped up",
-  below Open windows, with a blue **Close** button on its row. The button
-  asks the same question as **Close space…**, and says how many files
-  `/wrap-up` left uncommitted. On the phone, such a window has its own
+- **Close a wrapped-up space in one click, or by itself.** When `/wrap-up`
+  was the last prompt in a window, Claude has finished, and git shows no
+  commit left to push (or the folder is outside git), the space moves under
+  "Wrapped up", below Open windows, with a blue **Close** button on its row.
+  The button asks the same question as **Close space…**, and says how many
+  files `/wrap-up` left uncommitted. On the phone, such a window has its own
   "Wrapped up" group after Working, and its card has the same **Close**
   button. Anything typed after `/wrap-up` moves the window back.
 
-  The phone also gets a notice when a window becomes wrapped up ("repo is
-  wrapped up"), once each time, with a **Close space** button on it. The
-  button shows in the ntfy app on an iPhone; it needs **Also send to the ntfy
-  app** on, the topic subscribed in the ntfy app, and Corral served on the
-  tailnet (`npm run tailscale`), since the ntfy app sends the request from
-  the phone to Corral's tailnet address. Web Push notifications get the
-  button too, but an iPhone does not show buttons on them (Chrome on a
-  computer or an Android phone does). The button carries a random one-time
-  code that works once, for 24 hours. Before it closes the space, Corral
+  Corral also closes such a space by itself, the moment the window becomes
+  wrapped up, so you do not have to. Before it closes the space, Corral
   checks again that nothing was typed after `/wrap-up`, that Claude is not
   working, that git shows nothing left to push, and that the space is still
-  open; if any of that fails, the space stays and a second notice says why.
-  The request still has to come from a device signed in to your tailnet with
-  an allowed login. Turn the notice off under Alerts ("A window is wrapped
-  up"); a muted window gets none, and "Only when I am away from the Mac"
-  applies to it as to the others.
+  open. Then one notice says "repo closed", or "repo not closed" with the
+  reason. It goes through the ntfy app when ntfy is on, else as a
+  notification, and it replaces the "your turn" notice for that turn (which
+  still comes if git shows work left to push 30 seconds later). A `/wrap-up`
+  finished before Corral started is left open. Turn the automatic close off
+  under Alerts ("Close a space after /wrap-up"); a muted window is still
+  closed but gets no notice, and "Only when I am away from the Mac" applies
+  to the notice as to the others.
 - **A file tree for each space**, limited to that project's folder. Click a
   file to open it in a Mac app. Until you set a default for that type of file,
   Corral asks which app, from the list macOS itself offers (the same as

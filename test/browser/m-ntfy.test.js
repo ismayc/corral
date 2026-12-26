@@ -67,13 +67,13 @@ test('Copy, Send a test, and New topic do what they say, and failures say so', a
 test('with ntfy on, a switch limits it to the wrapped-up notice and back', async () => {
   let state = { ...ON, only: null };
   const p = await alerts({ 'GET /api/ntfy': () => state, 'POST /api/ntfy': (req) => { state = { ...state, only: req.body.only === 'wrapped' ? 'wrapped' : null }; return state; } });
-  const onlyBox = () => p.$$('#notifybody label.row').find((l) => /Only the wrapped-up notice/.test(l.textContent)).querySelector('input');
+  const onlyBox = () => p.$$('#notifybody label.row').find((l) => /Only the wrap-up notice/.test(l.textContent)).querySelector('input');
   assert.equal(onlyBox().checked, false);
   onlyBox().checked = true;
   fire(onlyBox(), 'change');
   await settle();
   assert.deepEqual(p.api.called('POST', '/api/ntfy').at(-1).body, { only: 'wrapped' });
-  assert.equal(p.$('#toast').textContent, 'ntfy now gets only the wrapped-up notice.');
+  assert.equal(p.$('#toast').textContent, 'ntfy now gets only the wrap-up notice.');
   assert.equal(onlyBox().checked, true);
   onlyBox().checked = false;
   fire(onlyBox(), 'change');
@@ -84,7 +84,7 @@ test('with ntfy on, a switch limits it to the wrapped-up notice and back', async
 
 test('with ntfy off, the wrapped-only switch is not shown', async () => {
   const p = await alerts({ 'GET /api/ntfy': OFF });
-  assert.ok(!p.$$('#notifybody label.row').some((l) => /Only the wrapped-up notice/.test(l.textContent)));
+  assert.ok(!p.$$('#notifybody label.row').some((l) => /Only the wrap-up notice/.test(l.textContent)));
 });
 
 test('the sheet says so when the ntfy setting cannot be read', async () => {

@@ -2181,7 +2181,7 @@ function loadPush() {
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
   // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
-  // wrapped: a window's /wrap-up finished with its work pushed, with a Close space button (wrapOffer below).
+  // wrapped: close a window's herdr space once its /wrap-up finished with the work pushed (wrapCloses below).
   push.prefs = { turn: true, permission: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
@@ -2246,15 +2246,14 @@ function watchWindows() {
   for (const id of Object.keys(push.muted)) if (!live.some((w) => w.id === id)) { delete push.muted[id]; mutedChanged = true; }
   if (mutedChanged) savePush();
   const asked = claudeAsks(live); // read even with nothing to send to, so turning one on later sends no old message
-  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); wrapSeen.clear(); watchPrimed = false; alerts.reset(); return; }
+  wrapCloses(live); // also with nothing to send to: closing is not a notice
+  if (!push.subs.length && !ntfy.on) { lastSeen.clear(); turnHeld.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
     const st = !w.claude ? 'shell' : isPrompt(w.claude) ? 'permission' : w.claude.status;
     // Before the first look, every window's state is old news; after it, a new window counts as just started.
     const was = lastSeen.has(w.id) ? lastSeen.get(w.id) : watchPrimed ? 'new' : st;
     lastSeen.set(w.id, st);
-    const offer = wrapOffer(w);
-    if (offer) events.push(offer);
     if (was === st || w.muted) continue;
     if (st === 'permission' && push.prefs.permission) {
       const p = permissionPrompt(w.id);
@@ -2268,32 +2267,41 @@ function watchWindows() {
         ...(p ? { answer: { id: w.id, key: w.askKey }, actions: [{ action: 'allow', title: 'Allow' }, { action: 'deny', title: 'Deny' }] } : {}),
       });
     } else if (was === 'busy' && st === 'idle' && push.prefs.turn) {
-      events.push({ kind: 'turn', brief: 'Claude finished and is waiting for you.', title: `${w.label}: your turn`, body: 'Claude finished and is waiting for you.', tag: w.id, url: `/m?w=${w.id}` });
+      const turn = { kind: 'turn', brief: 'Claude finished and is waiting for you.', title: `${w.label}: your turn`, body: 'Claude finished and is waiting for you.', tag: w.id, url: `/m?w=${w.id}` };
+      // A turn that ended on /wrap-up waits for the close, whose notice stands in for it (Chester, December 25,
+      // 2026: the Corral notice and then the ntfy one were one too many). It goes after all if git still shows
+      // work left to push after TURN_HOLD, since then nothing is closed.
+      if (!wrapWillClose(w)) events.push(turn);
+      else if (!wrapSeen.has(w.id)) turnHeld.set(w.id, { turn, at: Date.now() });
     }
   }
+  for (const [id, held] of turnHeld) {
+    const w = live.find((x) => x.id === id);
+    if (!w || wrapSeen.has(id) || !wrapWillClose(w)) turnHeld.delete(id);
+    else if (Date.now() - held.at >= TURN_HOLD) { turnHeld.delete(id); events.push(held.turn); }
+  }
   for (const id of lastSeen.keys()) if (!live.some((w) => w.id === id)) lastSeen.delete(id);
-  for (const id of wrapSeen) if (!live.some((w) => w.id === id)) wrapSeen.delete(id);
   watchPrimed = true;
   if (push.prefs.asked) events.push(...asked);
   events.push(...earlyWarnings(live));
   if (!events.length || (push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) return;
-  // Web Push gets the whole event; ntfy, on a public server, only the window's name and the reason (and,
-  // for a wrapped-up window, its Close space button).
-  for (const { kind, brief, ntfyActions, ...e } of events) {
+  // Web Push gets the whole event; ntfy, on a public server, only the window's name and the reason.
+  for (const { kind, brief, ...e } of events) {
     pushAll(e);
-    ntfy.send({ title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}) });
+    ntfy.send({ title: e.title, brief, tag: kind });
   }
 }
 
-// Close space on the notification for a window that has just been wrapped up (see wrapState): its last typed
-// prompt was /wrap-up, Claude is idle, and git shows nothing left to push. Entering that state makes one offer,
-// a random one-time code kept here in memory; a later /wrap-up in the same window offers again only after the
-// window left the state. Web Push carries the code to the service worker (public/sw.js), whose button posts it;
-// the ntfy app's button posts it itself, through the tailnet address, so it is sent only when `tailscale serve`
-// carries that address. POST /api/wrapped/close/<code> then checks it all again (closeWrapped).
-const WRAP_OFFER_TTL = 24 * 3600 * 1000;
-const wrapOffers = new Map(); // code -> {windowId, spaceId, label, created}
-const wrapSeen = new Set(); // ids of the windows that are wrapped up now (offered or passed over)
+// Closing a wrapped-up window's space by itself (Chester, December 25, 2026: "can wrap-up be followed
+// immediately by a close automatically?"). A window is wrapped up when its last typed prompt was /wrap-up,
+// Claude is idle, and git shows nothing left to push (wrapState). Entering that state closes its herdr space
+// and the space's windows, as the Mac's Close space… does (the folder stays), after wrapRefusal checks it all
+// again. One notice says it was closed, or why not. A later /wrap-up in the same window closes again only
+// after the window left the state. The Alerts switch "Close a space after /wrap-up" (pref wrapped) turns it off.
+const wrapSeen = new Set(); // ids of the windows that are wrapped up now (closed, tried, or passed over)
+let wrapPrimed = false;
+const turnHeld = new Map(); // window id -> {turn, at}: a "your turn" notice waiting on the close
+const TURN_HOLD = 30000;
 // Whether a watcher row's last typed prompt is /wrap-up with Claude idle, from the same facts the pages use.
 // The transcript file comes from claudeAsks' cache, so this costs no search of the project folders.
 function wrapDone(w) {
@@ -2304,33 +2312,30 @@ function wrapDone(w) {
   const ref = { sessionId: c.sessionId, transcript };
   return !restState(ref) && isWrapUp(lastSent(ref)?.text);
 }
-function wrapOffer(w) {
-  if (!wrapDone(w)) { wrapSeen.delete(w.id); return null; }
-  if (wrapSeen.has(w.id)) return null;
-  // Before the watcher's first look, a finished /wrap-up is old news, as for every other notice (git may not
-  // have answered yet, so this goes by the prompt alone).
-  if (!watchPrimed) { wrapSeen.add(w.id); return null; }
-  if (!wrapState(w.claude.cwd)) return null; // git has not answered, or shows work left to push
-  wrapSeen.add(w.id);
-  if (w.muted || !push.prefs.wrapped || !w.space) return null;
-  const now = Date.now();
-  for (const [code, o] of wrapOffers) if (o.windowId === w.id || now - o.created > WRAP_OFFER_TTL) wrapOffers.delete(code);
-  const code = crypto.randomBytes(16).toString('hex');
-  wrapOffers.set(code, { windowId: w.id, spaceId: w.space, label: w.label, created: now });
-  console.log(`wrapped up: ${w.label} (${w.id}), Close space offered`);
-  return {
-    kind: 'wrapped', brief: 'Its work is pushed. Close space closes its herdr space.',
-    title: `${w.label} is wrapped up`, body: 'Its work is pushed. Close space closes the herdr space and its windows; the folder stays.',
-    tag: `${w.id}-wrapped`, url: `/m?w=${w.id}`,
-    actions: [{ action: 'close', title: 'Close space' }], close: { code },
-    ...(tailnet?.served ? { ntfyActions: [{ action: 'http', label: 'Close space', url: `${tailnet.origin}/api/wrapped/close/${code}`, method: 'POST', clear: true }] } : {}),
-  };
+const wrapWillClose = (w) => Boolean(push.prefs.wrapped && w.space && wrapDone(w));
+// One watcher pass: starts the close of each window that has just become wrapped up. Returns the closes'
+// promises (for tests).
+function wrapCloses(live) {
+  for (const id of wrapSeen) if (!live.some((w) => w.id === id)) wrapSeen.delete(id);
+  const started = [];
+  for (const w of live) {
+    if (!wrapDone(w)) { wrapSeen.delete(w.id); continue; }
+    if (wrapSeen.has(w.id)) continue;
+    // Before the watcher's first look, a finished /wrap-up is old news: a space left open then stays open
+    // (git may not have answered yet, so this goes by the prompt alone).
+    if (!wrapPrimed) { wrapSeen.add(w.id); continue; }
+    if (!wrapState(w.claude.cwd)) continue; // git has not answered, or shows work left to push
+    wrapSeen.add(w.id);
+    if (!push.prefs.wrapped || !w.space) continue;
+    started.push(closeWrapped({ windowId: w.id, spaceId: w.space, label: w.label, muted: Boolean(w.muted) }));
+  }
+  wrapPrimed = true;
+  return started;
 }
-// Why a wrapped-up window can no longer be closed from its offer, or null when it can. Everything is read
+// Why a wrapped-up window's space is not to be closed after all, or null when it is. Everything is read
 // afresh: the window and Claude's status, the last typed prompt, git (not its 10-second cache), and herdr.
-async function wrapRefusal(offer) {
-  if (Date.now() - offer.created > WRAP_OFFER_TTL) return 'the button is more than 24 hours old';
-  const row = overview({ screens: false }).find((r) => r.id === offer.windowId && !r.exited);
+async function wrapRefusal(target) {
+  const row = overview({ screens: false }).find((r) => r.id === target.windowId && !r.exited);
   if (!row) return 'its window is closed';
   const c = row.claude;
   if (!c) return 'Claude is no longer running in its window';
@@ -2339,31 +2344,26 @@ async function wrapRefusal(offer) {
   if (!(await wrapCheck(c.cwd))) return 'git shows work not pushed';
   const snap = await herdrSnapshot();
   if (!snap.available) return 'herdr is not reachable';
-  if (!snap.spaces.some((s) => s.id === offer.spaceId)) return 'its herdr space is already closed';
+  if (!snap.spaces.some((s) => s.id === target.spaceId)) return 'its herdr space is already closed';
   return null;
 }
-// The Close space button. A code that is not one of ours gets an answer and nothing else; a known one is used
-// up whatever happens, and a refusal is also sent back as a notice, since the ntfy app shows no reply.
-async function closeWrapped(code) {
-  if (typeof code !== 'string' || !/^[0-9a-f]{32}$/.test(code)) return { status: 400, error: 'bad code' };
-  const offer = wrapOffers.get(code);
-  if (!offer) {
-    console.log('wrapped close refused: unknown or used code');
-    return { status: 409, error: 'This Close space button is unknown or was already used.' };
-  }
-  wrapOffers.delete(code);
-  let why = await wrapRefusal(offer);
+// Closes one wrapped-up window's space, then sends one notice: through ntfy when it is on, else Web Push
+// (not both), and not for a muted window or, with "away" on, while the Mac is in use.
+async function closeWrapped(target) {
+  let why = await wrapRefusal(target);
+  let r = null;
   if (!why) {
-    const r = await closeSpace(offer.spaceId);
-    if (r.status === 200) { console.log(`wrapped close: ${offer.label} (${offer.windowId})`); return r; }
-    why = r.error;
+    r = await closeSpace(target.spaceId);
+    if (r.status !== 200) why = r.error;
   }
-  console.log(`wrapped close refused for ${offer.label} (${offer.windowId}): ${why}`);
-  const title = `${offer.label} not closed`;
-  const body = `${why[0].toUpperCase()}${why.slice(1)}.`;
-  pushAll({ title, body, tag: `${offer.windowId}-wrapped`, url: `/m?w=${offer.windowId}` });
-  ntfy.send({ title, brief: body, tag: 'wrapped' });
-  return { status: 409, error: `Not closed: ${why}.` };
+  const title = why ? `${target.label} not closed` : `${target.label} closed`;
+  const body = why ? `${why[0].toUpperCase()}${why.slice(1)}.` : 'Its /wrap-up finished with the work pushed, so Corral closed its herdr space. The folder stays.';
+  console.log(why ? `wrapped close refused for ${target.label} (${target.windowId}): ${why}` : `wrapped close: ${target.label} (${target.windowId})`);
+  if (!target.muted && !(push.prefs.away && macIdleSeconds() < AWAY_SECONDS)) {
+    if (ntfy.on) ntfy.send({ title, brief: body, tag: 'wrapped' });
+    else pushAll({ title, body, tag: `${target.windowId}-wrapped`, url: `/m?w=${target.windowId}` });
+  }
+  return why ? { status: 409, error: `Not closed: ${why}.` } : r;
 }
 // Messages Claude sent with its PushNotification tool (lib/asks.js), one event each, for windows not muted.
 // Web Push shows the message; ntfy, on a public server, says only that Claude sent one. A window's transcript
@@ -3277,13 +3277,6 @@ const server = http.createServer(async (req, res) => {
   }
   const url = new URL(req.url, `http://${req.headers.host}`);
   const mutating = req.method !== 'GET' && req.method !== 'HEAD';
-  // The Close space button on a wrapped-up window's notice: the ntfy app posts it with no Origin and no body,
-  // so its one-time code stands in for both checks (closeWrapped). It still needs a tailnet login or this Mac.
-  const wrapClose = req.method === 'POST' && url.pathname.match(/^\/api\/wrapped\/close\/([^/]*)$/);
-  if (wrapClose) {
-    const { status, ...r } = await closeWrapped(wrapClose[1]);
-    return send(res, status, r);
-  }
   if (mutating) {
     if (!access.origins.has(req.headers.origin || '')) return send(res, 403, { error: 'bad origin' });
     if (!(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'json only' });
@@ -3898,7 +3891,8 @@ module.exports = {
     get battery() { return battery; },
     set hooksOn(v) { hooksOn = v; },
     get liveRows() { return liveRows; }, set liveRows(v) { liveRows = v; },
-    wrapOffers, wrapSeen,
+    wrapSeen, turnHeld,
+    get wrapPrimed() { return wrapPrimed; },
     set rootCache(v) { rootCache = v; },
   },
   constants: { PORT, TMUX, TMUX_SOCKET, TS_BIN, HERDR, DATA_DIR, CLAUDE_DIR, SESSION_PREFIX, UPLOAD_DIR, REPOS_DIR },
@@ -3908,7 +3902,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, closeWrapped, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, wrapCloses, closeWrapped, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,
