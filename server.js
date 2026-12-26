@@ -22,6 +22,7 @@ const limits = require('./lib/limits');
 const weeklyLib = require('./lib/weekly');
 const history = require('./lib/history');
 const queueLib = require('./lib/queue');
+const autoGoLib = require('./lib/autogo');
 const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
@@ -2236,6 +2237,7 @@ function watchWindows() {
   liveRows = live;
   clearBatteryMarks(live);
   runQueue(live);
+  runAutoGo(live);
   // Not on a low battery (lib/battery.js SLEEP_AT): a Mac kept awake there runs out sooner.
   keepAwake(push.prefs.awake && !batteryLib.letSleep(battery) && live.some((w) => w.claude?.status === 'busy' || w.claude?.status === 'waiting'));
   let mutedChanged = false;
@@ -2392,6 +2394,21 @@ function runQueue(live) {
     if (!s.tmux || queueLib.inputDraft(screenLines(w.id, true)) !== '') continue; // something typed, or no input box
     const r = typePrompt(s, item.text);
     if (r.typed) queue.sent(w.id, item.id);
+  }
+}
+
+// Types "go" into the window whose conversation the pause hook just loaded a note into (lib/autogo.js).
+const autoGo = autoGoLib.createAutoGo(path.join(CLAUDE_DIR, 'state', 'pause-resume-injected.json'));
+function runAutoGo(live) {
+  for (const w of live) {
+    const prompt = autoGo.due(w.claude);
+    if (!prompt) continue;
+    const s = sessions.get(w.id);
+    if (!s.tmux || queueLib.inputDraft(screenLines(w.id, true)) !== '') continue; // something typed, or no input box
+    if (typePrompt(s, prompt).typed) {
+      autoGo.sent(w.claude.sessionId);
+      console.log(`typed "${prompt}" in ${w.label} after /clear loaded its pause note`);
+    }
   }
 }
 
@@ -3786,7 +3803,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,
