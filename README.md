@@ -222,6 +222,13 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
+- **Next window that needs you.** On the phone, answering a prompt or
+  question in an open window takes you to the next window that waits on
+  one, once the answered window goes on (a dialog of several questions
+  stays until its last). On the Mac page, **Cmd-J** goes to the next window
+  that needs you: a prompt or question first, the one waiting longest, else
+  a finished turn (not parked, auto-compacted, or wrapped up), round and
+  round.
 - **Continue after a plan limit resets.** When a usage limit stops a
   window, Claude Code ends the turn with a message such as "your 5-hour
   limit resets 2pm (America/Phoenix)". Corral types "continue" there 3

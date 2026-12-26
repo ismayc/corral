@@ -149,6 +149,23 @@ function paintTerm() {
   $('#tdot').className = `dot ${current.down ? 'blocked' : w ? colorOf(statusOf(w)) : ''}`;
 }
 
+// After an answer given in an open window (its answer bar), once that window no longer waits on a prompt or
+// question, the next window that does opens (Chester, December 25, 2026: "after an answer on the phone, open
+// the next waiting window"), the one waiting longest first. A dialog of several questions stays until its last.
+let advanceFrom = null;
+const sinceOf = (w) => w.claude.since || 0;
+function advanceTo(w) {
+  if (!advanceFrom || advanceFrom !== current.info.id) { advanceFrom = null; return false; }
+  if (w?.claude?.status === 'waiting') return false; // the next question of the same dialog, or not settled yet
+  advanceFrom = null;
+  const next = windows.filter((x) => x.id !== current.info.id && x.claude?.status === 'waiting')
+    .sort((a, b) => sinceOf(a) - sinceOf(b))[0];
+  if (!next) return false;
+  openTerm(next, true);
+  toast(`Next: ${next.label} needs you`);
+  return true;
+}
+
 // What a permission prompt asks, with a button per answer. Esc denies; Claude Code's own "No" answer is
 // left out because Deny does the same and is always there. A plan from plan mode (p.plan, read from its
 // file) can be read in full, and its Deny is "Tell Claude what to change": Esc leaves Claude in plan mode,
@@ -162,7 +179,7 @@ function hookAskBlock(w) {
     h('div', { class: 'answers' }, h('button', { class: 'primary', onclick: () => openTerm(w) }, 'Open to answer')));
 }
 
-function askBlock(w, showText = true) {
+function askBlock(w, showText = true, advance = false) {
   const p = w.prompt;
   const plan = 'plan' in p;
   const answer = async (choice, btn) => {
@@ -176,6 +193,7 @@ function askBlock(w, showText = true) {
       if (p.hook && !j.cancel) wait = 0;
       const denied = plan ? `Plan not approved. Type what to change in ${w.label}'s message box.` : `Denied. ${w.label} will ask what to do instead.`;
       toast(r.ok ? (choice === 'deny' ? denied : `Answered: ${btn.textContent}`) : j.error || 'Could not answer.');
+      if (r.ok && advance) advanceFrom = w.id;
     } catch { toast('Could not reach the Mac.'); }
     setTimeout(refresh, wait);
   };
@@ -196,7 +214,7 @@ function askBlock(w, showText = true) {
 // description, a box for an answer of your own, Next on a question that takes several answers, and Cancel
 // (Esc). The list redraws its cards every few seconds, which would wipe a half-typed answer, so a card's
 // "Type something" opens the window instead (typing: false).
-function questionBlock(w, { text = true, typing = true } = {}) {
+function questionBlock(w, { text = true, typing = true, advance = false } = {}) {
   const q = w.question;
   const block = h('div', { class: 'ask', onclick: (e) => e.stopPropagation() });
   const answer = async (choice, said, typed) => {
@@ -211,6 +229,7 @@ function questionBlock(w, { text = true, typing = true } = {}) {
       if (q.hook && !j.cancel) wait = 0;
       if (!r.ok) toast(j.error || 'Could not answer.');
       else if (said) toast(said);
+      if (r.ok && advance) advanceFrom = w.id;
     } catch { toast('Could not reach the Mac.'); }
     setTimeout(refresh, wait);
   };
@@ -269,8 +288,8 @@ function renderAskbar(w) {
   if (key === askShown) return;
   askShown = key;
   bar.hidden = !key;
-  if (w?.prompt) bar.replaceChildren(h('div', { class: 'head' }, 'Claude is asking for permission. Answer:'), askBlock(w, chat));
-  else if (w?.question) bar.replaceChildren(h('div', { class: 'head' }, w.question.review ? 'Check your answers, then submit:' : 'Claude has a question. Answer:'), questionBlock(w, { text: chat }));
+  if (w?.prompt) bar.replaceChildren(h('div', { class: 'head' }, 'Claude is asking for permission. Answer:'), askBlock(w, chat, true));
+  else if (w?.question) bar.replaceChildren(h('div', { class: 'head' }, w.question.review ? 'Check your answers, then submit:' : 'Claude has a question. Answer:'), questionBlock(w, { text: chat, advance: true }));
   else if (unread) {
     bar.replaceChildren(h('div', { class: 'head' }, {
       'input needed': 'Claude has a question, but its answers are not on the screen yet. Corral makes the window taller to read them. If this stays, answer in the terminal.',
@@ -659,6 +678,7 @@ async function refresh() {
   }
   const waiting = windows.filter(needsYou).length;
   document.title = waiting ? `(${waiting}) Corral` : 'Corral';
+  if (current && advanceTo(windows.find((x) => x.id === current.info.id))) return;
   if (current) {
     const w = windows.find((x) => x.id === current.info.id);
     if (w) $('#tsub').textContent = termSub(w);

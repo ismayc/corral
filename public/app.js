@@ -1785,6 +1785,7 @@ function commands(w) {
   add(`Theme: ${$('#theme').textContent.replace(/^Theme:\s*/, '')}, change it`, 'page', () => $('#theme').click());
   add(promptsOn ? 'Hide last prompts' : 'Show last prompts', 'page', () => setPrompts(!promptsOn));
   add(costOn ? 'Hide dollar amounts' : 'Show dollar amounts', 'page', () => setCost(!costOn));
+  add('Next window that needs you (Cmd-J)', 'page', goNeedy);
   add('Shortcuts', 'page', () => showKeys(true));
   add('Scheduled Claude jobs', 'page', openJobs);
   add('Search every conversation', 'page', openSearch);
@@ -1911,13 +1912,32 @@ function pastConversationsOf(s) {
   historyPanel(m, s);
 }
 
-// Cmd-K anywhere; Cmd-F, Cmd-=, Cmd--, and Cmd-0 while a window has the keyboard. Taken before the terminal
+// Cmd-J: the next window that needs you (Chester, December 25, 2026: "jump to the next waiting window"). A
+// prompt or question first, else a finished turn (not parked, auto-compacted, or wrapped up), the one waiting
+// longest first, after the window that has the keyboard, round and round.
+function nextNeedy() {
+  const all = [...open.values()].filter((w) => w.claude);
+  const asks = all.filter((w) => w.claude.status === 'waiting');
+  const turns = all.filter((w) => w.claude.status === 'idle' && !w.claude.cleared && !w.claude.compacted && !w.claude.wrapped);
+  const since = (w) => w.claude.since || 0;
+  const list = (asks.length ? asks : turns).sort((a, b) => since(a) - since(b));
+  if (!list.length) return null;
+  const at = list.indexOf(focusedWindow());
+  return list[(at + 1) % list.length];
+}
+function goNeedy() {
+  const w = nextNeedy();
+  if (w) showSummoned(w.info); else toast('No window needs you.');
+}
+
+// Cmd-K and Cmd-J anywhere; Cmd-F, Cmd-=, Cmd--, and Cmd-0 while a window has the keyboard. Taken before the terminal
 // sees them, so none reaches the program in the window.
 document.addEventListener('keydown', (e) => {
   if (!e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
   const w = document.activeElement?.closest?.('.win') ? focusedWindow() : null;
   if (k === 'k' && !e.shiftKey) openPalette();
+  else if (k === 'j' && !e.shiftKey) goNeedy();
   else if (k === 'f' && w && !e.shiftKey) openFind(w);
   else if (w && (k === '=' || k === '+')) setFont(w.info.id, fontOf(w.info.id) + 1);
   else if (w && k === '-') setFont(w.info.id, fontOf(w.info.id) - 1);

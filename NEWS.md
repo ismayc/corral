@@ -14,6 +14,14 @@ in `package.json`.
   turn" notice. A new Alerts setting, "Close a space after /wrap-up", turns
   it off.
 
+- **Next window that needs you** (December 25, 2026). On the phone, after
+  you answer a prompt or question in an open window, and once that window
+  goes on, the next window waiting on a prompt or question opens (the one
+  waiting longest), with a notice "Next: <name> needs you". A dialog of
+  several questions stays until its last. On the Mac page, **Cmd-J** goes to
+  the next window that needs you: a prompt or question first, else a
+  finished turn, round and round. The command palette has it too.
+
 - **Continue after a plan limit resets** (December 25, 2026). A window
   that a usage limit stopped (its transcript ends on Claude Code's
   `rate_limit` error, such as "your 5-hour limit resets 2pm
