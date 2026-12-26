@@ -94,7 +94,25 @@ test('no buttons when tailscale serve does not carry the tailnet address', async
   c.set({ status: 'waiting', waitingFor: 'permission prompt' });
   const [n] = await c.step();
   assert.equal('actions' in n, false);
+  assert.equal('click' in n, false, 'no tap link either: the phone could not reach it');
   assert.equal(c.srv.state.actCodes.size, 0);
+});
+
+test('a tap on a notice opens the phone page at its window', async () => {
+  const c = world();
+  await c.step();
+  c.screen(c.s, promptScreen());
+  c.set({ status: 'waiting', waitingFor: 'permission prompt' });
+  const [prompt] = await c.step();
+  assert.equal(prompt.click, `https://mac.tail1234.ts.net:8443/m?w=${c.s.id}`);
+  c.set({ status: 'busy' });
+  await c.step();
+  c.screen(c.s, EMPTY);
+  c.since = 2;
+  c.set({ status: 'idle' });
+  const [turn] = await c.step();
+  assert.equal(turn.title, 'api: your turn');
+  assert.equal(turn.click, `https://mac.tail1234.ts.net:8443/m?w=${c.s.id}`);
 });
 
 test('a question gets one notice per question, with a Recommended button only when an answer is marked so', async () => {

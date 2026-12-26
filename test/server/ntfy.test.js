@@ -188,3 +188,16 @@ test('send passes valid buttons through as ntfy actions and leaves invalid ones 
   assert.equal('actions' in JSON.parse(fetch.mock.calls[2].arguments[1].body), false);
   assert.equal(errors.mock.calls.length, 1, 'no buttons asked for: nothing logged');
 });
+
+test('send passes an https click link through and leaves any other off', async () => {
+  const n = ntfyLib.createNtfy(tmpFile());
+  n.set({ on: true });
+  const fetch = mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200 }));
+  const body = (i) => JSON.parse(fetch.mock.calls[i].arguments[1].body);
+  await n.send({ title: 't', brief: 'b', tag: 'turn', click: 'https://mac.ts.net:8443/m?w=abc' });
+  assert.equal(body(0).click, 'https://mac.ts.net:8443/m?w=abc');
+  for (const click of ['http://mac.ts.net/m?w=abc', 'javascript:alert(1)', 'https://a b', `https://x/${'a'.repeat(2000)}`, 42]) await n.send({ title: 't', brief: 'b', tag: 'turn', click });
+  for (let i = 1; i <= 5; i++) assert.equal('click' in body(i), false, `call ${i}`);
+  await n.send({ title: 't', brief: 'b', tag: 'turn' });
+  assert.equal('click' in body(6), false);
+});

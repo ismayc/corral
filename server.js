@@ -2234,10 +2234,15 @@ async function pushAll(message) {
 // comes twice"). With ntfy on, the kinds in NTFY_KINDS (the ones that can carry buttons, which an iPhone shows
 // only in the ntfy app) go to ntfy alone, and every other kind to Web Push alone, or to ntfy when no device
 // has Web Push. Web Push gets the whole event; ntfy, on a public server, only the window's name, the reason,
-// and the buttons (ntfyActions).
+// and the buttons (ntfyActions). A tap on an ntfy notice opens the phone page at its window (Chester, December
+// 26, 2026: "When I click on the ntfy notification, can it open the space referenced in Corral?"), through the
+// tailnet address, so only when `tailscale serve` carries it, as for the buttons.
 const NTFY_KINDS = new Set(['permission', 'question', 'turn', 'wrapped']);
 function deliver({ kind, brief, ntfyActions, ...e }) {
-  if (ntfy.on && (NTFY_KINDS.has(kind) || !push.subs.length)) return ntfy.send({ title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}) });
+  if (ntfy.on && (NTFY_KINDS.has(kind) || !push.subs.length)) {
+    const click = tailnet?.served && typeof e.url === 'string' && e.url.startsWith('/m?w=') ? `${tailnet.origin}${e.url}` : undefined;
+    return ntfy.send({ title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}), ...(click ? { click } : {}) });
+  }
   return pushAll(e);
 }
 
