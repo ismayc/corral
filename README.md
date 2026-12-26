@@ -222,6 +222,15 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 - **Close a space** from a space's ⋯ menu: **Close space…** asks first, then
   ends any Corral window opened for the space and closes the space in herdr,
   with everything running in it. The folder stays, under "Inactive projects".
+- **Continue after a plan limit resets.** When a usage limit stops a
+  window, Claude Code ends the turn with a message such as "your 5-hour
+  limit resets 2pm (America/Phoenix)". Corral types "continue" there 3
+  minutes after that time, once, if Claude is idle and nothing is typed in
+  the window. The 3 minutes let Claude Code's own resume go first where it
+  has one (version 2.1.358 carries one behind an experiment, not seen on
+  this Mac); if it resumed, the transcript no longer ends on the limit and
+  Corral types nothing. Turn it off under Alerts ("Continue after a plan
+  limit resets").
 - **Close a wrapped-up space in one click, or by itself.** When `/wrap-up`
   was the last prompt in a window, Claude has finished, and git shows no
   commit left to push (or the folder is outside git), the space moves under

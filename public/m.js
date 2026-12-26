@@ -1916,6 +1916,7 @@ async function renderNotify() {
       pref('permission', 'A permission prompt opens', 'Claude is asking before it runs something.'),
       pref('turn', 'Claude finishes its turn', 'A window goes from Working to Your turn.'),
       pref('question', 'Claude asks a question', 'Each question it asks, with a Recommended button in the ntfy app when an answer is marked so.'),
+      pref('resume', 'Continue after a plan limit resets', 'A window that a usage limit stopped gets "continue" typed 3 minutes after the reset, if nothing is typed there.'),
       pref('wrapped', 'Close a space after /wrap-up', 'When a window\'s /wrap-up finishes with the work pushed, Corral closes its herdr space and windows (the folder stays) and sends one notice: closed, or why not. It goes through ntfy when ntfy is on, else as a notification.'),
       pref('asked', 'Claude sends a notification', 'Claude used its PushNotification tool, as when you asked it to tell you when a long task ends. The phone shows its message; ntfy says only that one came.'),
       pref('context', 'A conversation nears auto-compact', 'Its context passes 80% of the lowest point where the last 4 conversations auto-compacted (160k until 4 are seen).'),

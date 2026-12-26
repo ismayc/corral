@@ -23,6 +23,7 @@ const weeklyLib = require('./lib/weekly');
 const history = require('./lib/history');
 const queueLib = require('./lib/queue');
 const autoGoLib = require('./lib/autogo');
+const limitGoLib = require('./lib/limitgo');
 const untilLib = require('./lib/until');
 const ntfyLib = require('./lib/ntfy');
 const jobsLib = require('./lib/jobs');
@@ -2180,8 +2181,9 @@ function loadPush() {
   push.subs = Array.isArray(push.subs) ? push.subs : [];
   // awake: keep the Mac from sleeping while Claude works or waits on a prompt (see keepAwake below).
   // context and limits: the early warnings in lib/alerts.js. battery: the MacBook's battery (lib/battery.js).
+  // resume: type "continue" when a plan limit that stopped a window resets (runLimitGo below).
   // wrapped: close a window's herdr space once its /wrap-up finished with the work pushed (wrapCloses below).
-  push.prefs = { turn: true, permission: true, question: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true, ...push.prefs };
+  push.prefs = { turn: true, permission: true, question: true, asked: true, away: true, awake: true, context: true, limits: true, battery: true, jobs: true, wrapped: true, resume: true, ...push.prefs };
   push.muted = push.muted && typeof push.muted === 'object' ? push.muted : {}; // window id -> true: no pushes for it
   savePush();
 }
@@ -2257,6 +2259,7 @@ function watchWindows() {
   if (mutedChanged) savePush();
   const asked = claudeAsks(live); // read even with nothing to send to, so turning one on later sends no old message
   wrapCloses(live); // also with nothing to send to: closing is not a notice
+  runLimitGo(live);
   if (!push.subs.length && !ntfy.on) { lastSeen.clear(); turnHeld.clear(); questionSeen.clear(); watchPrimed = false; alerts.reset(); return; }
   const events = [];
   for (const w of live) {
@@ -2583,6 +2586,42 @@ function runAutoGo(live) {
     if (!typePrompt(s, prompt).typed) continue;
     if (go) autoGo.sent(c.sessionId); else autoClear.sent(c, sent);
     console.log(`typed "${prompt}" in ${w.label} ${go ? 'after /clear loaded its pause note' : 'after /pause wrote its note'}`);
+  }
+}
+
+// Types "continue" into a window that a plan limit stopped, once the limit resets (lib/limitgo.js), while its
+// Claude is idle with nothing typed. The stop is read from the transcript's tail (the file from claudeAsks'
+// cache), again only when the file grew. Alerts switch: "Continue after a plan limit resets" (pref resume).
+const limitGo = limitGoLib.createLimitGo();
+const stopCache = new Map(); // transcript file -> {size, stop}
+function limitStopOf(file) {
+  try {
+    const { size } = fs.statSync(file);
+    const hit = stopCache.get(file);
+    if (hit?.size === size) return hit.stop;
+    const stop = limitGoLib.limitStop(tailLines(file, 64 * 1024));
+    stopCache.set(file, { size, stop });
+    return stop;
+  } catch { return null; }
+}
+function runLimitGo(live) {
+  if (!push.prefs.resume) return;
+  const now = Date.now();
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let lim; // the limits strip's reset times, read only when a stop names no time
+  for (const w of live) {
+    const c = w.claude;
+    if (c?.status !== 'idle' || c.waitingFor) continue;
+    const file = askFiles.get(c.sessionId);
+    const stop = file ? limitStopOf(file) : null;
+    if (!stop) continue;
+    if (lim === undefined) lim = limits.read(LIMITS_FILE);
+    if (!limitGo.due(c.sessionId, stop, now, tz, lim)) continue;
+    const s = sessions.get(w.id);
+    if (!s.tmux || queueLib.inputDraft(screenLines(w.id, true)) !== '') continue; // something typed, or no input box
+    typePrompt(s, limitGoLib.WORD); // cannot refuse here: Claude is running and waits on nothing
+    limitGo.sent(c.sessionId, stop);
+    console.log(`typed "${limitGoLib.WORD}" in ${w.label} after its plan limit reset`);
   }
 }
 
@@ -3828,7 +3867,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/push/prefs' && req.method === 'POST') {
     const body = await readJson(req);
     if (!body) return send(res, 400, { error: 'bad json' });
-    for (const k of ['turn', 'permission', 'question', 'asked', 'away', 'awake', 'context', 'limits', 'battery', 'jobs', 'wrapped']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
+    for (const k of ['turn', 'permission', 'question', 'asked', 'away', 'awake', 'context', 'limits', 'battery', 'jobs', 'wrapped', 'resume']) if (typeof body[k] === 'boolean') push.prefs[k] = body[k];
     savePush();
     return send(res, 200, { prefs: push.prefs });
   }
@@ -3986,7 +4025,7 @@ module.exports = {
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
   sendCardKey, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
-  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, wrapCloses, closeWrapped, deliver, useAct, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
+  vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runLimitGo, wrapCloses, closeWrapped, deliver, useAct, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,
   reopenProject, renameProject, renamePlan, renameSpace, newRepos, otherRepos, hideRepo, identityRoots, herdrSnapshot, rootFor, listDir, loadOpenWith, saveOpenWith, fileKind, bodyFile,
   appsFor, openChoices, openFile, appName, viewFile, imageFile, textFile, pdfFile, saveFile, pageVersion, markdownFiles, send, serveFile, readJson,

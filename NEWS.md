@@ -14,6 +14,14 @@ in `package.json`.
   turn" notice. A new Alerts setting, "Close a space after /wrap-up", turns
   it off.
 
+- **Continue after a plan limit resets** (December 25, 2026). A window
+  that a usage limit stopped (its transcript ends on Claude Code's
+  `rate_limit` error, such as "your 5-hour limit resets 2pm
+  (America/Phoenix)") gets "continue" typed 3 minutes after that reset,
+  once, while Claude is idle with nothing typed. The reset comes from the
+  message's own words, else from the limits strip. A stop older than a day
+  is left alone. Alerts setting: "Continue after a plan limit resets".
+
 - **Buttons on ntfy notices** (December 25, 2026). **Allow** and **Deny**
   on a permission prompt, **Recommended** on a question with an answer
   marked so, and quick replies on "your turn" ("go" and "/wrap-up" by
