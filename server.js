@@ -2237,7 +2237,10 @@ async function pushAll(message) {
 // and the buttons (ntfyActions). A tap on an ntfy notice opens the phone page at its window (Chester, December
 // 26, 2026: "When I click on the ntfy notification, can it open the space referenced in Corral?"), through the
 // tailnet address, so only when `tailscale serve` carries it, as for the buttons.
-const NTFY_KINDS = new Set(['permission', 'question', 'turn', 'wrapped']);
+// "Your turn" is not one of them (Chester, December 26, 2026: "Use Web Push for 'your turn' notices"): a tap
+// on a Web Push notice opens the Home Screen app, while an ntfy tap opens Safari. Its quick-reply buttons
+// come only when it goes to ntfy, with no Web Push device.
+const NTFY_KINDS = new Set(['permission', 'question', 'wrapped']);
 function deliver({ kind, brief, ntfyActions, ...e }) {
   if (ntfy.on && (NTFY_KINDS.has(kind) || !push.subs.length)) {
     const click = tailnet?.served && typeof e.url === 'string' && e.url.startsWith('/m?w=') ? `${tailnet.origin}${e.url}` : undefined;

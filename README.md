@@ -139,17 +139,20 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   topic** replaces the topic, and **Send a test** checks the path.
 
   With ntfy on, each notice comes by one channel only. Permission prompts,
-  questions, "your turn", and the wrap-up close go to ntfy, since an iPhone
-  shows buttons only there; the others (limits, battery, jobs, Claude's own
-  notifications) stay Corral notifications, or go to ntfy when no device
-  has notifications on. The buttons work from the notice itself, without
+  questions, and the wrap-up close go to ntfy, since an iPhone shows
+  buttons only there; the others ("your turn", limits, battery, jobs,
+  Claude's own notifications) stay Corral notifications, which open the
+  Home Screen app when tapped, or go to ntfy when no device has
+  notifications on. A tap on an ntfy notice opens Corral in Safari, which
+  hands the window to the Home Screen app when you switch to it. The buttons work from the notice itself, without
   opening the ntfy app (on an iPhone, press and hold the notice):
 
   - **Allow** and **Deny** on a permission prompt.
   - **Recommended** on a question when one answer is marked
     "(Recommended)". The answers' words never go to ntfy.
-  - **Quick replies** on "your turn": up to 3 words, set under the ntfy
-    switch (by default "go" and "/wrap-up"). Each types its words into the
+  - **Quick replies** on "your turn", when it goes to ntfy (no device has
+    notifications on): up to 3 words, set under the ntfy switch (by
+    default "go" and "/wrap-up"). Each types its words into the
     window, only while Claude is idle with nothing typed.
 
   Each button posts a random one-time code to Corral's tailnet address, so

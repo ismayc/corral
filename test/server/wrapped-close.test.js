@@ -148,13 +148,14 @@ test('with the setting off, or outside a herdr space, nothing is closed and the 
   off.srv.state.push.prefs.wrapped = false;
   const sentOff = await off.wrapUp();
   assert.equal(off.closes(), 0);
-  assert.deepEqual(titles(sentOff.ntfy), ['repo: your turn']);
+  assert.deepEqual(titles(sentOff.push), ['repo: your turn'], '"your turn" goes by Web Push');
+  assert.deepEqual(sentOff.ntfy, [], 'one channel');
 
   const loose = world({ space: null });
   await loose.step();
   const sentLoose = await loose.wrapUp();
   assert.equal(loose.closes(), 0);
-  assert.deepEqual(titles(sentLoose.ntfy), ['repo: your turn']);
+  assert.deepEqual(titles(sentLoose.push), ['repo: your turn']);
 });
 
 test('a /wrap-up finished before the watcher\'s first look is left open', async () => {
@@ -179,8 +180,8 @@ test('a /wrap-up that left a commit to push is not closed; its turn notice goes 
   const now = Date.now();
   mock.method(Date, 'now', () => now + 31000); // past TURN_HOLD
   const late = await c.step();
-  assert.deepEqual(titles(late.ntfy), ['repo: your turn']);
-  assert.deepEqual(late.push, [], 'one channel');
+  assert.deepEqual(titles(late.push), ['repo: your turn']);
+  assert.deepEqual(late.ntfy, [], 'one channel');
   assert.equal(c.srv.state.turnHeld.size, 0);
   await tick(300); // the git check that pass started ends at +31 seconds
   sh(c.dir, 'push', '-q');

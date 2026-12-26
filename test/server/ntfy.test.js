@@ -106,7 +106,7 @@ test('the watcher sends ntfy only the window name and the reason, even with no p
   assert.equal(sent[0].title, 'api: your turn');
   assert.equal(sent[0].message, 'Claude finished and is waiting for you.');
   assert.deepEqual(Object.keys(sent[0]).sort(), ['message', 'priority', 'tags', 'title', 'topic']);
-  // With a phone on Web Push too, "your turn" still goes to ntfy alone: nothing comes twice.
+  // With a phone on Web Push too, "your turn" goes to Web Push alone: nothing comes twice.
   const ua = makeSub();
   c.srv.state.push.subs = [ua.sub];
   set({ status: 'busy' });
@@ -114,7 +114,7 @@ test('the watcher sends ntfy only the window name and the reason, even with no p
   set({ status: 'idle' });
   c.srv.watchWindows();
   await tick(10);
-  assert.deepEqual(fetch.mock.calls.map((x) => x.arguments[0]), ['https://ntfy.sh', 'https://ntfy.sh']);
+  assert.deepEqual(fetch.mock.calls.map((x) => x.arguments[0]), ['https://ntfy.sh', ua.sub.endpoint]);
 });
 
 test('deliver sends a notice by one channel: ntfy for the kinds with buttons, Web Push for the rest unless no device has it', async () => {
@@ -128,8 +128,8 @@ test('deliver sends a notice by one channel: ntfy for the kinds with buttons, We
   c.srv.state.push.subs = [ua.sub];
   assert.deepEqual(await to(e('turn')), [ua.sub.endpoint], 'ntfy off: Web Push');
   c.srv.state.ntfy.set({ on: true });
-  for (const kind of ['permission', 'question', 'turn', 'wrapped']) assert.deepEqual(await to(e(kind)), ['https://ntfy.sh'], kind);
-  for (const kind of ['asked', 'context', 'limit', 'battery', 'job', 'until']) assert.deepEqual(await to(e(kind)), [ua.sub.endpoint], kind);
+  for (const kind of ['permission', 'question', 'wrapped']) assert.deepEqual(await to(e(kind)), ['https://ntfy.sh'], kind);
+  for (const kind of ['turn', 'asked', 'context', 'limit', 'battery', 'job', 'until']) assert.deepEqual(await to(e(kind)), [ua.sub.endpoint], kind);
   c.srv.state.push.subs = [];
   assert.deepEqual(await to(e('battery')), ['https://ntfy.sh'], 'no Web Push device: ntfy gets the rest too');
   const body = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body);

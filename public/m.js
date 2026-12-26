@@ -2006,9 +2006,9 @@ async function ntfySection() {
       const list = replies.value.split(',').map((t) => t.trim()).filter(Boolean);
       set({ replies: list }, list.length ? `Quick replies: ${list.join(', ')}.` : 'No quick replies.');
     };
-    kids.push(h('p', {}, 'With ntfy on, permission prompts, questions, "your turn", and the wrap-up close come only to ntfy, with buttons you press on the notice itself; other notices come as notifications.'),
+    kids.push(h('p', {}, 'With ntfy on, permission prompts, questions, and the wrap-up close come only to ntfy, with buttons you press on the notice itself; other notices, "your turn" included, come as notifications, which open the Home Screen app when tapped.'),
       h('label', { class: 'row' }, h('span', {}, 'Quick replies',
-        h('small', {}, 'Up to 3, comma separated, each up to 40 characters. Each is a button on "your turn" that types it into the window. Anyone with the topic name sees them.'))),
+        h('small', {}, 'Up to 3, comma separated, each up to 40 characters. Each is a button on "your turn" that types it into the window, when "your turn" comes to ntfy (only while no device has notifications on). Anyone with the topic name sees them.'))),
       h('div', { class: 'btns' }, replies, h('button', { onclick: saveReplies }, 'Save replies')));
     kids.push(h('p', {}, 'In the ntfy app, subscribe to this topic on ntfy.sh. Keep it private: anyone with the name can read the messages.'),
       h('p', { class: 'topic' }, h('a', { href: n.url, target: '_blank', rel: 'noopener' }, n.topic)),
