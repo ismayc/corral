@@ -36,6 +36,8 @@ def test_main_writes_markdown_and_html_and_fails_on_an_empty_page(tmp_path):
     assert out.read_text() == 'Dec 1, 2026\nNew\n'
     page.write_text('<script>only</script>')
     assert extract.main('html', page, out) == 1
+    md.write_text('  \n\n')
+    assert extract.main('md', md, out) == 1
 
 
 def test_command_line(tmp_path, monkeypatch):

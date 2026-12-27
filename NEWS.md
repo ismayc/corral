@@ -5,6 +5,15 @@ in `package.json`.
 
 ## Unreleased
 
+- **The weekly scan does not report a failed fetch on an early try**
+  (December 27, 2026). `scripts/rc-scan/` now runs hourly on Mondays from
+  07:15 to 12:15. When a page fails, it logs the cause (server error,
+  refusal, DNS, timeout, the Mac's internet down, or no text on the page),
+  sends nothing, and tries again. The 12:15 try sends the report with each
+  failed page and its cause, or a short alert when every page failed. A page
+  with no text no longer replaces the saved copy. Reinstall the launch agent
+  to get the new times.
+
 - **Close a wrapped-up space by itself** (December 25, 2026). When a window
   becomes wrapped up (`/wrap-up` was the last prompt, Claude has finished,
   and git shows nothing left to push), Corral checks the window again and

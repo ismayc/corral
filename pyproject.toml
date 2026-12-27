@@ -1,6 +1,6 @@
 [tool.coverage.run]
 # herdr-sort-spaces has no .py extension, so name it explicitly.
-include = ["scripts/herdr-sort-spaces", "scripts/rc-scan/extract.py"]
+include = ["scripts/herdr-sort-spaces", "scripts/rc-scan/extract.py", "scripts/rc-scan/fetchcheck.py"]
 branch = true
 
 [tool.coverage.report]

@@ -15,7 +15,8 @@ except `email.html` in this directory.
   each page and its URL.
 - `baseline.txt`, when present: the pages fetched for the first time this run
   (no diff for them yet).
-- `errors.txt`, when present: pages that could not be fetched.
+- `errors.txt`, when present: pages that could not be read on the last try, one
+  line each with the page name, its URL, and the cause.
 - The Corral repository at the path in the runtime notes below:
   `docs/remote-control-parity.md` (the current gap list, with a status per
   feature), `README.md`, `public/m.js` (the phone page), and `server.js`.
@@ -36,7 +37,9 @@ except `email.html` in this directory.
    code before you say Corral lacks something.
 3. If a page was fetched for the first time, say so in one line and list its
    newest few Remote Control items as a starting point.
-4. If a page failed, say which and the error, in one line each.
+4. If a page failed, say which and its cause as `errors.txt` states it, in one
+   line each, even when nothing relevant changed. Do not guess another cause,
+   and do not report a failed page as unchanged.
 
 ## Output
 

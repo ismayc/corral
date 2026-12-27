@@ -29,7 +29,7 @@ def main(kind, src, dst):
     lines = html_lines(text) if kind == 'html' else [line.rstrip() for line in text.splitlines()]
     with open(dst, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
-    return 0 if lines else 1
+    return 0 if any(lines) else 1
 
 
 if __name__ == '__main__':
