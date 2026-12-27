@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.15.0 (December 27, 2026)
 
 - **A guessed group for a new space** (December 27, 2026). When a new herdr
   space lands in Uncategorized, the Mac page now asks "put it in
@@ -18,6 +18,25 @@ in `package.json`.
   pop-out's top-bar button now reads "Hide files" or "Show files" (it read
   "Files" and looked like a heading), and the file panel has its own «
   button that hides it.
+
+- **A tapped notice opens its window** (December 26, 2026). Each ntfy notice
+  carries a link to the phone page at its window, through the tailnet
+  address. iOS opens that link in Safari, and no link can open a Home Screen
+  web app, so on an iPhone outside the app the page hands the window to the
+  Corral app (it takes it when it starts or comes to the front, once, within
+  two minutes), with **Open here** to stay in Safari. "Your turn" notices now
+  go by Web Push, whose tap opens the Home Screen app, and by ntfy only when
+  no device has Web Push.
+
+- **/pause, then a clean start** (December 25, 2026). A typed `/pause` in a
+  Corral window types `/clear` by itself once the pause note is written, and
+  then "go" once the note is loaded, so the work goes on in a fresh
+  conversation. A `/pause` that wrote no note, and Park, type nothing.
+
+- **Close space from the phone** (December 25, 2026). The wrapped-up notice
+  through ntfy carries a **Close space** button, which checks everything
+  again before it closes the space. "Only the wrapped-up notice", under the
+  ntfy switch, keeps every other notice off ntfy.
 
 - **The weekly scan does not report a failed fetch on an early try**
   (December 27, 2026). `scripts/rc-scan/` now runs hourly on Mondays from
