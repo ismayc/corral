@@ -156,7 +156,7 @@
 </head>
 <body>
 <header id="bar">
-  <button id="filesbtn" type="button" aria-pressed="true" title="Hide the file panel for this space">Files</button>
+  <button id="filesbtn" type="button" aria-pressed="true" title="Hide the file panel for this space">Hide files</button>
   <span id="dot" class="dot"></span><span id="label"></span>
   <span id="use" hidden></span><span id="cwd"></span>
   <span id="state" role="status"></span>
@@ -172,6 +172,7 @@
       <span class="ft">Files</span>
       <label title="Show files and folders whose names start with a dot"><input type="checkbox" id="hidden"> Hidden</label>
       <button id="reload" type="button" title="Read the folders again">&#8635;</button>
+      <button id="fileshide" type="button" title="Hide the file panel for this space (Show files in the top bar brings it back)">&laquo;</button>
     </div>
     <div id="tree"></div>
   </aside>

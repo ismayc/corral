@@ -48,13 +48,16 @@ const filesKey = () => `corral.pop.files.${info.space || info.cwd}`;
 function showFiles(on) {
   $('#files').hidden = !on;
   $('#filesbtn').setAttribute('aria-pressed', String(on));
+  // The button says what a click does: a pressed "Files" button read as a heading, and was missed.
+  $('#filesbtn').textContent = on ? 'Hide files' : 'Show files';
   $('#filesbtn').title = on ? 'Hide the file panel for this space' : 'Show the file panel for this space';
 }
-$('#filesbtn').onclick = () => {
-  const on = $('#files').hidden;
+function setFiles(on) {
   store(filesKey(), on);
   showFiles(on);
-};
+}
+$('#filesbtn').onclick = () => setFiles($('#files').hidden);
+$('#fileshide').onclick = () => setFiles(false);
 $('#hidden').onchange = () => fillTree($('#tree'), '');
 $('#reload').onclick = () => fillTree($('#tree'), '');
 

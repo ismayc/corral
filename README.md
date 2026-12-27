@@ -167,7 +167,10 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   right-click it (or use its ⋯ button) and pick a group, or drag it onto any
   group's header or rows. Cmd-click or Shift-click to select several spaces
   and move them together, or search and move every match at once. Each move
-  can be undone from the notice that follows it.
+  can be undone from the notice that follows it. A new space that lands in
+  Uncategorized gets a guessed group, and Corral asks before filing it: the
+  group of its nearest parent folder, or else the group whose folder names
+  share the most words with its name.
 - **Past conversations.** **Past conversations…** in a space's menu lists
   every Claude Code conversation started in the project folder, newest
   first, under the title Claude Code gave it, with when it last changed.
@@ -305,8 +308,9 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   page's source) shows as text. Markdown and text tabs read their file again
   every 2 seconds. A link in a markdown tab to another project file opens
   that file in a tab. A file Corral cannot show offers **Open on the Mac**,
-  and right-clicking a file offers a tab, the Mac, or Finder. The **Files**
-  button hides or shows the file panel, and Corral keeps that choice for each
+  and right-clicking a file offers a tab, the Mac, or Finder. **Hide files**
+  at the left of the top bar (or « in the panel's heading) hides the file
+  panel, **Show files** brings it back, and Corral keeps that choice for each
   space. **Move below**, above an open file, puts the tabs under the terminal
   instead, and **Move right** puts them back; every pop-out keeps the choice.
   Drag the bar between the terminal and the tabs to resize them. The

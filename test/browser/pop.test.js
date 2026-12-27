@@ -115,10 +115,18 @@ test('the file panel hides and shows, and the choice is kept for the space', asy
   assert.equal(p.$('#files').hidden, true);
   assert.equal(p.$('#filesbtn').getAttribute('aria-pressed'), 'false');
   assert.equal(p.$('#filesbtn').title, 'Show the file panel for this space');
+  assert.equal(p.$('#filesbtn').textContent, 'Show files');
   assert.equal(p.stored('corral.pop.files.sp1'), false);
   p.$('#filesbtn').click();
   assert.equal(p.$('#files').hidden, false);
+  assert.equal(p.$('#filesbtn').textContent, 'Hide files');
   assert.equal(p.stored('corral.pop.files.sp1'), true);
+  // The « in the panel's own heading hides it too.
+  p.$('#fileshide').click();
+  assert.equal(p.$('#files').hidden, true);
+  assert.equal(p.$('#filesbtn').textContent, 'Show files');
+  assert.equal(p.stored('corral.pop.files.sp1'), false);
+  p.$('#filesbtn').click();
 
   p = await pop({ storage: { 'corral.pop.files.sp1': false } });
   assert.equal(p.$('#files').hidden, true);

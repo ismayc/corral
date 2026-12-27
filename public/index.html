@@ -99,6 +99,13 @@
            padding:9px 10px 9px 16px; background:var(--raise); border:1px solid var(--rail); border-radius:10px;
            box-shadow:0 12px 32px var(--shadow); }
   #toast button { padding:2px 10px; border-color:var(--fence); color:var(--lavender); background:transparent; }
+  /* The group guess for a new space (askCat in app.js): stays until answered, above where toasts appear. */
+  #catask { position:fixed; left:50%; bottom:74px; transform:translateX(-50%); z-index:41; display:flex; flex-wrap:wrap; align-items:center;
+            gap:8px 10px; width:max-content; max-width:min(760px, calc(100vw - 32px)); box-sizing:border-box; padding:10px 12px 10px 16px; background:var(--raise);
+            border:1px solid var(--fence); border-radius:10px; box-shadow:0 12px 32px var(--shadow); }
+  #catask .q { flex:1 1 260px; }
+  #catask button { padding:2px 10px; }
+  #catask .yes { background:var(--fence); border-color:var(--fence); color:#fff; }
   .dot { width:8px; height:8px; border-radius:50%; flex:none; background:var(--unknown); }
   .dot.working { background:var(--working); } .dot.idle { background:var(--idle); } .dot.blocked { background:var(--blocked); } .dot.wrapped { background:var(--wrapped); }
   .chev { width:14px; flex:none; color:var(--muted); text-align:center; cursor:pointer; user-select:none; }
@@ -382,6 +389,7 @@
   </section>
 </div>
 
+<div id="catask" role="dialog" aria-label="Group for a new space" hidden></div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>

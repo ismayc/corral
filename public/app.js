@@ -1181,6 +1181,7 @@ function arrange() {
   paintDots();
   for (const s of spaces) if (catOf(s) !== null) fresh.delete(s.id);
   rows.forEach((wrap, id) => wrap.querySelector('.space').classList.toggle('fresh', fresh.has(id)));
+  askCat();
   if (!shown.length) { const n = document.createElement('div'); n.className = 'note'; n.textContent = 'No spaces.'; box.append(n); }
 
   lastShown = q ? shown : [];
@@ -1327,7 +1328,6 @@ async function fillTree(box, spaceId, rel) {
 let known = null; // space ids from herdr's last answer; null until it first answers
 const fresh = new Set();
 const shape = (list) => JSON.stringify(list.map((s) => [s.id, s.label, s.root, s.cwd]));
-const andList = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')}, and ${a.at(-1)}`);
 async function loadSpaces(auto) {
   const r = await api('/api/herdr');
   if (auto && (!r.available || shape(r.spaces) === shape(spaces))) {
@@ -1339,10 +1339,96 @@ async function loadSpaces(auto) {
   const added = known && cats.categories.length ? spaces.filter((s) => !known.has(s.id) && catOf(s) === null) : [];
   known = new Set(spaces.map((s) => s.id));
   for (const s of added) fresh.add(s.id);
+  asking.push(...added.map((s) => s.id).filter((id) => !asking.includes(id)));
   renderSpaces();
   loadProjects();
-  if (added.length === 1) toast(`New herdr space ${added[0].label} is in Uncategorized. Drag it onto a group to file it.`);
-  else if (added.length) toast(`${added.length} new herdr spaces are in Uncategorized: ${andList(added.map((s) => s.label))}. Drag them onto a group to file them.`);
+}
+
+// ---- A new space's group: Corral guesses one and asks for a yes. The guess is the group of the nearest
+// parent folder that has one (a study folder inside basketball-data-science goes where that repo is). The
+// repos folder itself and anything above it do not count, since a top folder can have a group of its own.
+// Failing that, the group whose folder names share the most words with the new folder's name, where a word
+// found in fewer groups counts more. A tie, or no shared word, is no guess: the prompt then offers the list.
+const GUESS_SKIP = new Set(['the', 'and', 'for', 'with', 'from', 'new', 'app', 'apps', 'test', 'tests', 'repo', 'project', 'data', 'python']);
+const nameWords = (root) => root.split('/').pop().toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !GUESS_SKIP.has(w));
+const leaf = (root) => root.split('/').pop();
+function guessCat(root) {
+  const names = new Set(cats.categories.map((c) => c.name));
+  const groupOf = (r) => (Object.hasOwn(cats.assign, r) && names.has(cats.assign[r]) ? cats.assign[r] : null);
+  // Four parts or more, as in /Users/me/repos/<repo>: below a top folder of the home folder.
+  for (let up = root.slice(0, root.lastIndexOf('/')); up.split('/').length > 4; up = up.slice(0, up.lastIndexOf('/'))) {
+    if (groupOf(up)) return { name: groupOf(up), why: `its parent folder ${leaf(up)} is there` };
+  }
+  const mine = new Set(nameWords(root));
+  const hits = new Map(); // word -> Map(group -> [folders])
+  for (const r of Object.keys(cats.assign)) {
+    const c = groupOf(r);
+    if (!c) continue; // the new folder itself has no group, so it never counts
+    for (const w of new Set(nameWords(r))) {
+      if (!mine.has(w)) continue;
+      if (!hits.has(w)) hits.set(w, new Map());
+      const m = hits.get(w);
+      m.set(c, [...(m.get(c) || []), r]);
+    }
+  }
+  const score = new Map(); // group -> { n, w, ex }: its score, and its best word with one folder that has it
+  for (const [w, m] of hits) {
+    for (const [c, list] of m) {
+      const add = 1 / m.size;
+      const e = score.get(c) || { n: 0, best: 0, w: '', ex: '' };
+      e.n += add;
+      if (add > e.best) Object.assign(e, { best: add, w, ex: leaf(list[0]) });
+      score.set(c, e);
+    }
+  }
+  const ranked = [...score].sort((a, b) => b[1].n - a[1].n);
+  if (!ranked.length || (ranked[1] && ranked[1][1].n === ranked[0][1].n)) return null;
+  const [name, e] = ranked[0];
+  return { name, why: `its name shares "${e.w}" with ${e.ex}` };
+}
+
+// The prompt stays until answered, one new space at a time. Not now leaves the space in Uncategorized,
+// still marked new; filing it by drag or menu meanwhile moves the prompt on to the next one.
+const asking = [];
+let askingNow = null;
+function askCat() {
+  while (asking.length) {
+    const s = spaces.find((x) => x.id === asking[0]);
+    if (s && s.root && catOf(s) === null && cats.categories.length) break;
+    asking.shift();
+  }
+  const box = $('#catask');
+  const s = asking.length ? spaces.find((x) => x.id === asking[0]) : null;
+  if (!s) { box.hidden = true; askingNow = null; return; }
+  if (askingNow === s.id && !box.hidden) return; // already asking; a redraw would reset the list
+  askingNow = s.id;
+  const next = () => { asking.shift(); askCat(); };
+  const guess = guessCat(s.root);
+  box.textContent = '';
+  const msg = document.createElement('span');
+  msg.className = 'q';
+  const more = asking.length > 1 ? ` (1 of ${asking.length})` : '';
+  msg.textContent = guess
+    ? `New space ${s.label}${more}: put it in ${guess.name}? ${guess.why[0].toUpperCase()}${guess.why.slice(1)}.`
+    : `New space ${s.label}${more}: which group should it go in?`;
+  box.append(msg);
+  if (guess) {
+    const yes = document.createElement('button');
+    yes.className = 'yes';
+    yes.textContent = `Yes, ${guess.name}`;
+    yes.onclick = () => { assignTo([s], guess.name); next(); };
+    box.append(yes);
+  }
+  const sel = document.createElement('select');
+  sel.append(new Option(guess ? 'Another group...' : 'Choose a group...', ''));
+  for (const c of cats.categories) if (c.name !== guess?.name) sel.append(new Option(c.name, c.name));
+  sel.onchange = () => { if (sel.value) { assignTo([s], sel.value); next(); } };
+  const no = document.createElement('button');
+  no.textContent = 'Not now';
+  no.title = 'Leave it in Uncategorized, marked new';
+  no.onclick = next;
+  box.append(sel, no);
+  box.hidden = false;
 }
 
 // Ledger of every project herdr has shown the server. "Inactive" means no space is open for it.

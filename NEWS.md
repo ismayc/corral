@@ -5,6 +5,20 @@ in `package.json`.
 
 ## Unreleased
 
+- **A guessed group for a new space** (December 27, 2026). When a new herdr
+  space lands in Uncategorized, the Mac page now asks "put it in
+  <group>?" and says why: its parent folder is in that group, or its name
+  shares a word with a folder there (a word found in fewer groups counts
+  more). Yes files it, the list picks another group, and Not now leaves it
+  marked new. With no clear guess, the prompt offers only the list. The
+  prompt stays until answered, one space at a time, and replaces the old
+  "drag it onto a group" note.
+
+- **An easier way to hide the pop-out's files** (December 27, 2026). The
+  pop-out's top-bar button now reads "Hide files" or "Show files" (it read
+  "Files" and looked like a heading), and the file panel has its own «
+  button that hides it.
+
 - **The weekly scan does not report a failed fetch on an early try**
   (December 27, 2026). `scripts/rc-scan/` now runs hourly on Mondays from
   07:15 to 12:15. When a page fails, it logs the cause (server error,
