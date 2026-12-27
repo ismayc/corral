@@ -2230,22 +2230,22 @@ async function pushAll(message) {
   return results;
 }
 
-// Sends one notice by one channel (Chester, December 25, 2026: notices with buttons go to ntfy, "nothing
-// comes twice"). With ntfy on, the kinds in NTFY_KINDS (the ones that can carry buttons, which an iPhone shows
-// only in the ntfy app) go to ntfy alone, and every other kind to Web Push alone, or to ntfy when no device
-// has Web Push. Web Push gets the whole event; ntfy, on a public server, only the window's name, the reason,
-// and the buttons (ntfyActions). A tap on an ntfy notice opens the phone page at its window (Chester, December
-// 26, 2026: "When I click on the ntfy notification, can it open the space referenced in Corral?"), through the
-// tailnet address, so only when `tailscale serve` carries it, as for the buttons.
-// "Your turn" is not one of them (Chester, December 26, 2026: "Use Web Push for 'your turn' notices"): a tap
-// on a Web Push notice opens the Home Screen app, while an ntfy tap opens Safari. Its quick-reply buttons
-// come only when it goes to ntfy, with no Web Push device.
+// Sends one notice, with one notification on the phone ("nothing comes twice", Chester, December 25, 2026).
+// With a device on Web Push, every notice goes by Web Push, whose tap opens the Home Screen app (an ntfy tap
+// opens Safari, and no link can open a Home Screen web app). Chester, December 27, 2026: "I don't want two
+// notifications, but I can open up ntfy if I want to do the simple buttons." So with ntfy on, the kinds in
+// NTFY_KINDS (the ones with buttons, which an iPhone shows only in the ntfy app) also go to ntfy quietly: no
+// push, the message waits in the ntfy app's list. With no Web Push device, ntfy is the notification, for
+// every kind. Web Push gets the whole event; ntfy, on a public server, only the window's name, the reason,
+// and the buttons (ntfyActions). An ntfy message links to the phone page at its window through the tailnet
+// address, so only when `tailscale serve` carries it, as for the buttons.
 const NTFY_KINDS = new Set(['permission', 'question', 'wrapped']);
 function deliver({ kind, brief, ntfyActions, ...e }) {
-  if (ntfy.on && (NTFY_KINDS.has(kind) || !push.subs.length)) {
-    const click = tailnet?.served && typeof e.url === 'string' && e.url.startsWith('/m?w=') ? `${tailnet.origin}${e.url}` : undefined;
-    return ntfy.send({ title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}), ...(click ? { click } : {}) });
-  }
+  if (!ntfy.on) return pushAll(e);
+  const click = tailnet?.served && typeof e.url === 'string' && e.url.startsWith('/m?w=') ? `${tailnet.origin}${e.url}` : undefined;
+  const msg = { title: e.title, brief, tag: kind, ...(ntfyActions ? { actions: ntfyActions } : {}), ...(click ? { click } : {}) };
+  if (!push.subs.length) return ntfy.send(msg);
+  if (NTFY_KINDS.has(kind)) ntfy.send({ ...msg, quiet: true });
   return pushAll(e);
 }
 

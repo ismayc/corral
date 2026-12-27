@@ -117,23 +117,31 @@ test('the watcher sends ntfy only the window name and the reason, even with no p
   assert.deepEqual(fetch.mock.calls.map((x) => x.arguments[0]), ['https://ntfy.sh', ua.sub.endpoint]);
 });
 
-test('deliver sends a notice by one channel: ntfy for the kinds with buttons, Web Push for the rest unless no device has it', async () => {
+test('deliver gives one notification: Web Push when a device has it, with a quiet ntfy copy for the kinds with buttons', async () => {
   const c = setup();
   mock.method(console, 'log', () => {});
   const fetch = mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 201, text: async () => '' }));
   const ua = makeSub();
-  const to = async (e) => { const n = fetch.mock.calls.length; await c.srv.deliver(e); return fetch.mock.calls.slice(n).map((x) => x.arguments[0]); };
+  // Each call's URL, with "(quiet)" when it asked ntfy.sh for no push.
+  const to = async (e) => {
+    const n = fetch.mock.calls.length;
+    await c.srv.deliver(e);
+    await tick(5);
+    return fetch.mock.calls.slice(n).map((x) => `${x.arguments[0]}${x.arguments[1].headers?.['X-Firebase'] === 'no' ? ' (quiet)' : ''}`);
+  };
   const e = (kind) => ({ kind, brief: 'b', title: 't', body: 'x', tag: 'w', url: '/m' });
   assert.deepEqual(await to(e('turn')), [], 'nothing to send to');
   c.srv.state.push.subs = [ua.sub];
   assert.deepEqual(await to(e('turn')), [ua.sub.endpoint], 'ntfy off: Web Push');
+  assert.deepEqual(await to(e('permission')), [ua.sub.endpoint], 'ntfy off: no ntfy copy');
   c.srv.state.ntfy.set({ on: true });
-  for (const kind of ['permission', 'question', 'wrapped']) assert.deepEqual(await to(e(kind)), ['https://ntfy.sh'], kind);
+  for (const kind of ['permission', 'question', 'wrapped']) assert.deepEqual((await to(e(kind))).sort(), ['https://ntfy.sh (quiet)', ua.sub.endpoint].sort(), kind);
   for (const kind of ['turn', 'asked', 'context', 'limit', 'battery', 'job', 'until']) assert.deepEqual(await to(e(kind)), [ua.sub.endpoint], kind);
   c.srv.state.push.subs = [];
-  assert.deepEqual(await to(e('battery')), ['https://ntfy.sh'], 'no Web Push device: ntfy gets the rest too');
+  assert.deepEqual(await to(e('battery')), ['https://ntfy.sh'], 'no Web Push device: ntfy is the notification, with a push');
   const body = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body);
   assert.deepEqual([body.title, body.message, 'actions' in body], ['t', 'b', false]);
+  assert.deepEqual(await to(e('question')), ['https://ntfy.sh'], 'a kind with buttons too');
 });
 
 test('the ntfy routes read, change, and test the setting', async () => {

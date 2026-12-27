@@ -1,6 +1,6 @@
 // Closing a wrapped-up window's herdr space by itself: the watcher starts the close when a window enters the
-// wrapped-up state, closeWrapped checks everything again, and one notice says what happened (ntfy when it is
-// on, else Web Push), standing in for that turn's "your turn" notice.
+// wrapped-up state, closeWrapped checks everything again, and one notice says what happened (Web Push, with a
+// quiet ntfy copy when ntfy is on; ntfy alone with no Web Push device), standing in for that turn's "your turn" notice.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -74,7 +74,7 @@ function world({ space = 'w1', subscribe = true, ntfyOn = true } = {}) {
     seen = c.fetch.mock.calls.length;
     return {
       push: calls.filter((x) => x.arguments[0] === c.ua.sub.endpoint).map((x) => JSON.parse(decryptPush(c.ua, x.arguments[1].body).text)),
-      ntfy: calls.filter((x) => x.arguments[0] === 'https://ntfy.sh').map((x) => JSON.parse(x.arguments[1].body)),
+      ntfy: calls.filter((x) => x.arguments[0] === 'https://ntfy.sh').map((x) => ({ ...JSON.parse(x.arguments[1].body), quiet: x.arguments[1].headers['X-Firebase'] === 'no' })),
     };
   };
   c.step = async () => { c.srv.watchWindows(); await tick(10); return c.sent(); };
@@ -98,15 +98,15 @@ function world({ space = 'w1', subscribe = true, ntfyOn = true } = {}) {
 }
 const titles = (list) => list.map((m) => m.title);
 
-test('a window that becomes wrapped up has its space closed, and one ntfy notice stands in for every other', async () => {
+test('a window that becomes wrapped up has its space closed, and one notice stands in for every other, with a quiet ntfy copy', async () => {
   const c = world();
   await c.step(); // the first look: busy is old news
   const sent = await c.wrapUp();
   assert.equal(c.closes(), 1);
   assert.equal(c.srv.sessions.has(c.s.id), false, 'its window ended with the space');
   assert.ok(c.logs.includes(`wrapped close: repo (${c.s.id})`));
-  assert.deepEqual(sent.push, [], 'no Web Push: no "your turn", no wrapped-up notice');
-  assert.deepEqual(sent.ntfy.map((n) => [n.title, n.message, n.tags, 'actions' in n]), [['repo closed', CLOSED_BODY, ['white_check_mark'], false]]);
+  assert.deepEqual(sent.push, [{ title: 'repo closed', body: CLOSED_BODY, tag: `${c.s.id}-wrapped`, url: `/m?w=${c.s.id}` }], 'the one notification; no "your turn"');
+  assert.deepEqual(sent.ntfy.map((n) => [n.title, n.message, n.tags, 'actions' in n, n.quiet]), [['repo closed', CLOSED_BODY, ['white_check_mark'], false, true]], 'the ntfy copy pushes nothing');
   for (let i = 0; i < 3; i++) assert.deepEqual(await c.step(), { push: [], ntfy: [] });
   assert.equal(c.srv.state.turnHeld.size, 0);
 });
@@ -219,8 +219,8 @@ test('a refused close sends why; a later /wrap-up tries again only after the win
   const space = c.herdr.snap.workspaces;
   c.herdr.snap.workspaces = []; // herdr no longer lists the space
   const first = await c.wrapUp();
-  assert.deepEqual(first.ntfy.map((n) => [n.title, n.message]), [['repo not closed', 'Its herdr space is already closed.']]);
-  assert.deepEqual(first.push, []);
+  assert.deepEqual(first.ntfy.map((n) => [n.title, n.message, n.quiet]), [['repo not closed', 'Its herdr space is already closed.', true]]);
+  assert.deepEqual(titles(first.push), ['repo not closed']);
   assert.ok(c.logs.includes(`wrapped close refused for repo (${c.s.id}): its herdr space is already closed`));
   for (let i = 0; i < 3; i++) await c.step();
   assert.equal(c.logs.filter((l) => l.startsWith('wrapped close')).length, 1, 'no second try while still wrapped up');

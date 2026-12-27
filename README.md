@@ -138,14 +138,15 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   ("needs permission", "your turn"), never what Claude asked or wrote. **New
   topic** replaces the topic, and **Send a test** checks the path.
 
-  With ntfy on, each notice comes by one channel only. Permission prompts,
-  questions, and the wrap-up close go to ntfy, since an iPhone shows
-  buttons only there; the others ("your turn", limits, battery, jobs,
-  Claude's own notifications) stay Corral notifications, which open the
-  Home Screen app when tapped, or go to ntfy when no device has
-  notifications on. A tap on an ntfy notice opens Corral in Safari, which
-  hands the window to the Home Screen app when you switch to it. The buttons work from the notice itself, without
-  opening the ntfy app (on an iPhone, press and hold the notice):
+  With ntfy on, each notice still makes one notification on the phone: a
+  Corral notification, which opens the Home Screen app when tapped.
+  Permission prompts, questions, and the wrap-up close also go to ntfy
+  quietly (with ntfy.sh's `X-Firebase: no`, so the iPhone gets no push),
+  since an iPhone shows buttons only in the ntfy app: open the ntfy app
+  (or pull its list down to refresh) to press them. When no device has
+  notifications on, ntfy is the notification, for every notice. A tap on
+  an ntfy message opens Corral in Safari, which hands the window to the
+  Home Screen app when you switch to it. The buttons:
 
   - **Allow** and **Deny** on a permission prompt.
   - **Recommended** on a question when one answer is marked
@@ -265,8 +266,9 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
   checks again that nothing was typed after `/wrap-up`, that Claude is not
   working, that git shows nothing left to push, and that the space is still
   open. Then one notice says "repo closed", or "repo not closed" with the
-  reason. It goes through the ntfy app when ntfy is on, else as a
-  notification, and it replaces the "your turn" notice for that turn (which
+  reason. It comes as a notification (with a quiet copy in the ntfy app
+  when ntfy is on, or through ntfy when no device has notifications on),
+  and it replaces the "your turn" notice for that turn (which
   still comes if git shows work left to push 30 seconds later). A `/wrap-up`
   finished before Corral started is left open. Turn the automatic close off
   under Alerts ("Close a space after /wrap-up"); a muted window is still

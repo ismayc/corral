@@ -69,7 +69,7 @@ test('with ntfy on, the quick replies show and Save replies sends them as a list
   const p = await alerts({ 'GET /api/ntfy': () => state, 'POST /api/ntfy': (req) => { state = { ...state, replies: req.body.replies }; return state; } });
   const field = () => p.$('#notifybody input.replies');
   assert.equal(field().value, 'go, /wrap-up');
-  assert.ok(p.$$('#notifybody p').some((x) => /come only to ntfy, with buttons you press on the notice itself/.test(x.textContent)));
+  assert.ok(p.$$('#notifybody p').some((x) => /also wait in the ntfy app, quietly, with buttons to press there/.test(x.textContent)));
   field().value = ' commit ,, go on , ';
   p.button('Save replies').click();
   await settle();

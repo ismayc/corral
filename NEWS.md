@@ -19,14 +19,17 @@ in `package.json`.
   "Files" and looked like a heading), and the file panel has its own «
   button that hides it.
 
-- **A tapped notice opens its window** (December 26, 2026). Each ntfy notice
-  carries a link to the phone page at its window, through the tailnet
-  address. iOS opens that link in Safari, and no link can open a Home Screen
-  web app, so on an iPhone outside the app the page hands the window to the
-  Corral app (it takes it when it starts or comes to the front, once, within
-  two minutes), with **Open here** to stay in Safari. "Your turn" notices now
-  go by Web Push, whose tap opens the Home Screen app, and by ntfy only when
-  no device has Web Push.
+- **A tapped notice opens its window in the Home Screen app** (December 26
+  and 27, 2026). With ntfy on, every notice now comes as one Corral
+  notification (Web Push), whose tap opens the Home Screen app at its
+  window. Permission prompts, questions, and the wrap-up close also go to
+  ntfy quietly (`X-Firebase: no`, so the iPhone gets no second
+  notification); open the ntfy app to press their buttons. While no device
+  has Web Push, ntfy is the notification. An ntfy message links to the
+  phone page at its window; iOS opens that link in Safari, and no link can
+  open a Home Screen web app, so on an iPhone outside the app the page hands
+  the window to the Corral app (it takes it when it starts or comes to the
+  front, once, within two minutes), with **Open here** to stay in Safari.
 
 - **/pause, then a clean start** (December 25, 2026). A typed `/pause` in a
   Corral window types `/clear` by itself once the pause note is written, and
