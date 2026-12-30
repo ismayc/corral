@@ -354,7 +354,8 @@ Project site, with screenshots and use cases: <https://ismayc.github.io/corral/>
 
 - macOS. That is where Corral is built and tested; Linux may work but is
   untested.
-- [Node.js](https://nodejs.org/) (tested with Node 24).
+- [Node.js](https://nodejs.org/) 24 or later (the terminal library,
+  node-pty, needs it).
 - [herdr](https://github.com/herdrdev/herdr) on your `PATH` or at
   `~/.local/bin/herdr` (tested with herdr 0.9.3).
 - [tmux](https://github.com/tmux/tmux) (recommended; `brew install tmux`).
