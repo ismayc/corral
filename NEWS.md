@@ -5,6 +5,14 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **Corral no longer uses up the Mac's terminals** (December 30, 2026).
+  node-pty 1.1.0 left two pseudo-terminals open in the server each time it
+  started a process on macOS, so every window opened and every phone
+  connection to a window used two up for good. After a few days the Mac
+  reached its limit of 511, and no window, Corral's or Terminal's, could start
+  a shell ("fork failed: Device not configured"). Corral now uses node-pty
+  1.2.0-beta.19, which closes them, and so needs Node 24 or later.
+
 - **A guessed group for a new space** (December 27, 2026). When a new herdr
   space lands in Uncategorized, the Mac page now asks "put it in
   <group>?" and says why: its parent folder is in that group, or its name
