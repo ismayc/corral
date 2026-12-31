@@ -111,3 +111,24 @@ test('GET /spaces serves the page', async (t) => {
   assert.match(r.text, /<title>Unused spaces · Corral<\/title>/);
   assert.match(r.text, /<script src="\/spaces.js"><\/script>/);
 });
+
+test('GET /api/space-use/links lists what a space\'s conversations produced, and keeps it after the transcript goes', async (t) => {
+  const { req, herdr, home, srv } = await world(t);
+  herdr.fail = true;
+  assert.equal((await req('GET', '/api/space-use/links?space=w1')).status, 502);
+  herdr.fail = false;
+  const root = realTmp();
+  herdr.snap = { workspaces: [{ workspace_id: 'w1', label: 'One' }, { workspace_id: 'w2', label: 'Bare' }], panes: [{ workspace_id: 'w1', cwd: root }] };
+  assert.equal((await req('GET', '/api/space-use/links?space=w9')).status, 404);
+  assert.equal((await req('GET', '/api/space-use/links')).status, 404);
+  const dir = path.join(home, '.claude/projects', root.replace(/[^A-Za-z0-9]/g, '-'));
+  writeFile(path.join(dir, 'c.jsonl'), `${JSON.stringify({ cwd: root, timestamp: '2026-12-20T10:00:00Z', message: { content: 'Open [Spaces](https://mac.t.ts.net:8443/spaces)' } })}\n`);
+  const r = await req('GET', '/api/space-use/links?space=w1');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.root, root);
+  assert.deepEqual(r.json.items.map((x) => [x.kind, x.href, x.label]), [['tailnet', 'https://mac.t.ts.net:8443/spaces', 'Spaces']]);
+  fs.rmSync(dir, { recursive: true });
+  const again = await req('GET', '/api/space-use/links?space=w1');
+  assert.deepEqual(again.json.items.map((x) => x.href), ['https://mac.t.ts.net:8443/spaces']);
+  assert.equal(srv.spaceStore.data.links[root].items.length, 1);
+});

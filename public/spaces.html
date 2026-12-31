@@ -68,6 +68,19 @@
   .row:target, .row.flash { background:var(--sel); }
   .row input { margin:4px 0 0; }
   .name { font-weight:650; overflow-wrap:anywhere; }
+  button.name { font:inherit; font-weight:650; text-align:left; background:none; border:0; padding:0;
+          color:var(--text); cursor:pointer; text-decoration:underline dotted var(--muted); text-underline-offset:3px; }
+  button.name:hover { background:none; text-decoration-style:solid; }
+  .name[aria-expanded="true"]::after { content:" ▾"; color:var(--muted); }
+  /* The menu under a space's name: its Tailnet pages, Artifacts, and files. */
+  .links { grid-column:2 / -1; grid-row:3; background:var(--panel); border:1px solid var(--rail); border-radius:8px;
+           padding:8px 12px; margin-top:6px; font-size:13px; }
+  .links h3 { font:600 13px var(--brand); margin:6px 0 2px; color:var(--muted); }
+  .links ul { list-style:none; margin:0; padding:0; }
+  .links li { display:flex; align-items:baseline; gap:10px; padding:3px 0; overflow-wrap:anywhere; }
+  .links .when { color:var(--muted); font-size:12px; white-space:nowrap; margin-left:auto; }
+  .links button { white-space:nowrap; flex:none; }
+  .links .note { margin:4px 0; }
   .where { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
   .facts { grid-column:2; grid-row:2; color:var(--muted); font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 12px; }
   .facts .warn { color:var(--blocked); }
@@ -85,6 +98,7 @@
     h1 { font-size:24px; }
     .row { grid-template-columns:22px minmax(0, 1fr); }
     .acts { grid-row:3; grid-column:2; justify-content:flex-start; }
+    .links { grid-row:4; grid-column:2; }
     th:nth-child(4), td:nth-child(4) { display:none; }
   }
   @media (prefers-reduced-motion:no-preference) { .dot { transition:transform .12s; } }

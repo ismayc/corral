@@ -88,7 +88,7 @@ test('dayKey names a day on the Mac clock', () => {
 test('the store keeps Keep marks, one row of counts a day, and closed spaces, each with a limit', () => {
   const file = path.join(tmp(), 'sub', 'space-use.json');
   const s = lib.createStore(file);
-  assert.deepEqual(s.data, { keep: {}, trend: [], closed: [] });
+  assert.deepEqual(s.data, { keep: {}, trend: [], closed: [], links: {} });
   assert.equal(s.keep('rel/path', null), 'root must be a folder path');
   assert.equal(s.keep(5, null), 'root must be a folder path');
   for (const bad of [-1, 1.5, '3', lib.KEEP_DAYS_MAX + 1, undefined]) assert.match(s.keep('/r/a', bad, NOW), /days must be null, 0, or a whole number/);
@@ -119,14 +119,21 @@ test('the store keeps Keep marks, one row of counts a day, and closed spaces, ea
   s.reopened(`/r/n${lib.CLOSED_MAX + 4}`);
   assert.equal(s.data.closed.length, lib.CLOSED_MAX - 1);
 
+  // Each space's links, with the projects looked at longest ago dropped past the limit.
+  s.links('/r/a', [{ kind: 'tailnet', href: 'https://m.t.ts.net', label: null, at: 1 }], NOW);
+  assert.deepEqual(s.data.links['/r/a'].items.length, 1);
+  for (let i = 0; i < lib.LINK_ROOTS_MAX; i++) s.links(`/r/l${i}`, [], NOW + 1 + i);
+  assert.equal(Object.keys(s.data.links).length, lib.LINK_ROOTS_MAX);
+  assert.equal(s.data.links['/r/a'], undefined);
+
   // A new store reads the file back; a broken or odd file starts empty.
   assert.deepEqual(lib.createStore(file).data, s.data);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   const odd = path.join(tmp(), 'odd.json');
-  fs.writeFileSync(odd, JSON.stringify({ keep: [], trend: {}, closed: 'x' }));
-  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [] });
+  fs.writeFileSync(odd, JSON.stringify({ keep: [], trend: {}, closed: 'x', links: 3 }));
+  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [], links: {} });
   fs.writeFileSync(odd, JSON.stringify({ keep: null }));
-  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [] });
+  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [], links: {} });
   fs.writeFileSync(odd, 'not json');
-  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [] });
+  assert.deepEqual(lib.createStore(odd).data, { keep: {}, trend: [], closed: [], links: {} });
 });

@@ -446,13 +446,20 @@ shows every space as a dot by days since its last prompt. Each row has:
 - **Keep 90 days** or **Keep**, which moves it to Kept until the mark runs
   out or you stop keeping it.
 
+Click a space's name for a menu of what its Claude conversations produced:
+the Tailnet pages and claude.ai Artifacts named in your prompts or Claude's
+replies (an Artifact by the title Claude published it under), and the files
+Claude wrote for review (HTML, PDF, Word, PowerPoint, Excel, images) that
+still exist in the folder, each with Open on Mac. Claude Code deletes
+transcripts after 30 days, so the page keeps what it finds and adds to it.
+
 Tick several, or use Select all, to close a group in one go. An "Over time"
 table keeps one row of counts a day, taken each hour while Corral runs.
 
 "Used" comes from Claude Code's prompt history (`~/.claude/history.jsonl`,
 from April 21, 2026), not from the transcripts, which Claude Code deletes
 after 30 days. A prompt in a folder that is its own space counts only for
-that space. The page keeps its marks, counts, and closed list in
+that space. The page keeps its marks, counts, closed list, and links in
 `~/.local/share/corral/space-use.json`.
 
 ### Hear when Corral stops

@@ -21,6 +21,7 @@ const { WebSocketServer } = require('ws');
 const { BoundedMap } = require('./lib/bounded-map');
 const logcap = require('./lib/logcap');
 const spaceUseLib = require('./lib/spaceuse');
+const spaceLinks = require('./lib/spacelinks');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
 const weeklyLib = require('./lib/weekly');
@@ -378,6 +379,7 @@ const LEDGER_FILE = path.join(DATA_DIR, 'projects.json');
 // file of spaces marked Keep, a row of counts a day, and the spaces closed from the page.
 const promptIndex = spaceUseLib.createPromptIndex(path.join(os.homedir(), '.claude/history.jsonl'), os.homedir());
 const spaceStore = spaceUseLib.createStore(path.join(DATA_DIR, 'space-use.json'));
+const linkCache = new BoundedMap(500); // space root + transcript file -> {size, items}
 const SORT_BIN = process.env.CORRAL_SORT_BIN || path.join(__dirname, 'scripts', 'herdr-sort-spaces');
 const SKIP_ROOT_PREFIXES = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
 const ledger = new Map(); // root -> {root, label, firstSeen, lastSeen}
@@ -2854,6 +2856,19 @@ async function spaceUse(now = Date.now()) {
   return { status: 200, asOf: now, since: prompts.first, rows, counts: c, trend: spaceStore.data.trend, closed: spaceStore.data.closed };
 }
 
+// The Tailnet pages, Artifacts, and files a space's conversations produced, for the menu under its name on the
+// /spaces page: what the transcripts hold now, added to what was found before (lib/spacelinks.js).
+async function spaceLinksFor(id) {
+  const snap = await herdrSnapshot();
+  if (!snap.available) return { status: 502, error: 'herdr not reachable' };
+  const root = snap.spaces.find((s) => s.id === id)?.root;
+  if (!root) return { status: 404, error: 'no such space, or it has no folder' };
+  const found = spaceLinks.findLinks({ root, roots: snap.spaces.map((s) => s.root).filter(Boolean), projects: PROJECTS_DIR(), cache: linkCache });
+  const items = spaceLinks.merge(spaceStore.data.links[root]?.items || [], found, { root });
+  spaceStore.links(root, items);
+  return { status: 200, root, items };
+}
+
 // Closes a space from the /spaces page, and lists it there under "Closed from this page" so it can be reopened.
 async function closeSpaceFromPage(id) {
   const sp = (await herdrSnapshot()).spaces.find((s) => s.id === id);
@@ -3731,6 +3746,10 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/weekly' && req.method === 'GET') return send(res, 200, weekly());
   if (url.pathname === '/api/space-use' && req.method === 'GET') {
     const { status, ...r } = await spaceUse();
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/space-use/links' && req.method === 'GET') {
+    const { status, ...r } = await spaceLinksFor(url.searchParams.get('space') || '');
     return send(res, status, r);
   }
   if (url.pathname === '/api/space-use/keep' && req.method === 'POST') {

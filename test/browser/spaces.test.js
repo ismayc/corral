@@ -69,8 +69,8 @@ test('the page says how many spaces are unused and lists each group in its order
   // Ticking is only for the groups with a "Close N selected" button.
   assert.equal(p.$$('#never .rows input').length, 2);
   assert.equal(p.$$('#kept .rows input').length, 0);
-  assert.deepEqual(p.text('#space-keepa button'), ['Stop keeping', 'Close']);
-  assert.deepEqual(p.text('#space-zeta button'), ['Keep 90 days', 'Keep', 'Close']);
+  assert.deepEqual(p.text('#space-keepa .acts button'), ['Stop keeping', 'Close']);
+  assert.deepEqual(p.text('#space-zeta .acts button'), ['Keep 90 days', 'Keep', 'Close']);
   assert.deepEqual(p.text('#trend-rows td').slice(0, 6), ['Dec 30, 2026', '10', '2', '2', '2', '2']); // newest day first
   assert.equal(p.$$('#trend-rows tr').length, 2);
   assert.deepEqual(p.text('#closed .name'), ['gone']);
@@ -237,4 +237,63 @@ test('a failed load says so; one after a good load keeps the list it has', async
   assert.equal(s.$('#error').textContent, 'The spaces could not be read (HTTP 500).');
   assert.match(s.$('#asof').textContent, /^10 open spaces/);
   assert.deepEqual(s.text('#never .name'), ['alpha', 'zeta']);
+});
+
+const LINKS = { root: '/Users/me/repos/zeta', items: [
+  { kind: 'tailnet', href: 'https://c-office-mac-mini-m2.tail1.ts.net:8463/results?x=1', label: null, at: NOW - DAY },
+  { kind: 'tailnet', href: 'https://mac.tail1.ts.net/', label: null, at: 0 },
+  { kind: 'tailnet', href: 'https://mac.tail1.ts.net:8443/', label: 'Corral', at: NOW },
+  { kind: 'artifact', href: 'https://claude.ai/artifact/AbC', label: null, at: NOW },
+  { kind: 'artifact', href: 'https://claude.ai/artifact/XyZ', label: 'Rower day', at: NOW },
+  { kind: 'file', href: 'out/report.html', label: 'out/report.html', at: NOW },
+] };
+
+test('a space\'s name opens a menu of its Tailnet pages, Artifacts, and files, read once', async () => {
+  const opened = [];
+  const p = await page({
+    'GET /api/space-use/links': LINKS,
+    'POST /api/open': (r) => { opened.push(r.body); return r.body.path === 'out/report.html' && opened.length > 1 ? { __reply: true, status: 502, body: { error: 'macOS could not open it' } } : { ok: true }; },
+  });
+  const name = p.$('#space-zeta button.name');
+  const panel = p.$('#space-zeta .links');
+  assert.equal(panel.hidden, true);
+  assert.equal(name.getAttribute('aria-expanded'), 'false');
+  await p.click(name);
+  assert.equal(panel.hidden, false);
+  assert.equal(name.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(p.api.called('GET', '/api/space-use/links').map((c) => c.query), [{ space: 'zeta' }]);
+  assert.deepEqual([...panel.querySelectorAll('h3')].map((h) => h.textContent), ['Tailnet pages', 'Artifacts', 'Files Claude made']);
+  const links = [...panel.querySelectorAll('a')];
+  assert.deepEqual(links.map((a) => a.textContent), ['c-office-mac-mini-m2 :8463/results?x=1', 'mac', 'Corral', 'Artifact AbC', 'Rower day']);
+  assert.deepEqual([links[0].target, links[0].rel, links[0].href], ['_blank', 'noopener', 'https://c-office-mac-mini-m2.tail1.ts.net:8463/results?x=1']);
+  assert.deepEqual([...panel.querySelectorAll('.when')].map((w) => w.textContent).slice(0, 3), ['Dec 29, 2026', 'Dec 30, 2026', 'Dec 30, 2026']); // no date when none is known
+  await p.click(p.btn(panel, 'Open on Mac'));
+  assert.deepEqual(opened, [{ space: 'zeta', path: 'out/report.html', app: 'system' }]);
+  assert.equal(p.$('#status').textContent, 'Opened out/report.html on the Mac.');
+  await p.click(p.btn(panel, 'Open on Mac'));
+  assert.equal(p.$('#status').textContent, 'out/report.html did not open: macOS could not open it.');
+  await p.click(name); // closes
+  assert.equal(panel.hidden, true);
+  assert.equal(name.getAttribute('aria-expanded'), 'false');
+  await p.click(name); // opens again without reading again
+  assert.equal(p.api.called('GET', '/api/space-use/links').length, 1);
+});
+
+test('the menu says when there is nothing, and when the links could not be read, then tries again', async () => {
+  let reply = { root: '/x', items: [] };
+  const p = await page({ 'GET /api/space-use/links': () => reply });
+  const name = p.$('#space-alpha button.name');
+  await p.click(name);
+  assert.equal(p.$('#space-alpha .links').textContent, 'No Tailnet pages, Artifacts, or files in this project\'s conversations.');
+  reply = { __reply: true, status: 502, body: { error: 'herdr not reachable' } };
+  const other = p.$('#space-zeta button.name');
+  await p.click(other);
+  assert.equal(p.$('#space-zeta .links').textContent, 'The links could not be read (herdr not reachable).');
+  reply = { __reply: true, status: 500, body: 'down', type: 'text/plain' };
+  await p.click(other); await p.click(other); // closed and opened: a failed read is tried again
+  assert.equal(p.$('#space-zeta .links').textContent, 'The links could not be read (HTTP 500).');
+  reply = { root: '/x', items: [LINKS.items[4]] }; // only an Artifact: the other headings are left out
+  await p.click(other); await p.click(other);
+  assert.deepEqual(p.text('#space-zeta .links h3'), ['Artifacts']);
+  assert.deepEqual(p.text('#space-zeta .links a'), ['Rower day']);
 });

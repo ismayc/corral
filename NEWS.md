@@ -14,6 +14,12 @@ in `package.json`.
   shows the trend. Each open space holds one of the Mac's 511 ptys, so
   closing unused ones keeps that limit further off.
 
+- **What each space made, under its name** (December 30, 2026). On
+  `/spaces`, a click on a space's name opens a menu of the Tailnet pages
+  and Artifacts its conversations named, and the files Claude wrote for
+  review there, with Open on Mac. The page keeps them after Claude Code
+  deletes the transcripts (30 days).
+
 - **Corral no longer uses up the Mac's terminals** (December 30, 2026).
   node-pty 1.1.0 left two pseudo-terminals open in the server each time it
   started a process on macOS, so every window opened and every phone
