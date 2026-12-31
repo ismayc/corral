@@ -1,0 +1,14 @@
+  What's left is to push the two local commits, so that CI runs on them and they can go into a release.
+
+✻ Crunched for 39m 25s · done 3:44 PM · 1 shell still running
+
+╭ Run anyway? Auto mode blocked it: Undermining Oversight
+│ Claude says: Push the two moderndive commits and list CI runs
+│ │ cd ~/repos/moderndive_org/moderndive-python && set -euo pipefail && git push -q 2>&1 | grep -v "^remote"
+│ │  || true; git status -sb | head -1; sleep 8; gh run list --commit "$(git rev-parse HEAD)" --json
+│ │  name,status,databaseId --jq '.[] | "\(.databaseId) \(.name) \(.status)"'
+╰ ctrl+x y this session · ctrl+x o once · ctrl+x d deny · Learn more
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────

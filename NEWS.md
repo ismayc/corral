@@ -3,6 +3,17 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **Tap an answer when auto mode blocks a call** (December 31, 2026). When a
+  turn ends with a call that auto mode blocked, Claude Code asks over the
+  input box whether to run it anyway. Corral showed nothing for it, so the
+  answer had to be given in the terminal or the Claude app. Now the phone
+  card, the bar under a phone window, and the Mac panel show the reason,
+  what Claude said, and the command, with **Once**, **For this session**,
+  and **Deny**. A tap types Claude Code's keys for that answer (Ctrl+X, then
+  a letter), also when words are typed in the input box.
+
 ## 0.16.0 (December 31, 2026)
 
 - **Tap the answers to a Questions block** (December 31, 2026). When

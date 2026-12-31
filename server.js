@@ -44,6 +44,7 @@ const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
 const { summarize } = require('./lib/summary');
 const choicesLib = require('./lib/choices');
+const blockedLib = require('./lib/blocked');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.CORRAL_PORT || process.env.WEBTERM_PORT || 8777);
@@ -758,8 +759,9 @@ function overview({ screens = true } = {}) {
         // A compact in progress: the session file says only "busy", so the step line on the screen tells.
         compacting: Boolean(screen) && claude.status === 'busy' && /^Compacting\b/.test(screenSpinner(screen)?.text || ''),
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
-        // The Questions block that closes the reply, as answers to tap (lib/choices.js).
-        choices: screens && claude.status === 'idle' && rest !== 'cleared' ? replyChoices(claude) : null,
+        // The card for a call auto mode blocked (lib/blocked.js), else the Questions block that closes the reply
+        // (lib/choices.js), as answers to tap.
+        choices: screens && claude.status === 'idle' ? (screen && blockedLib.parse(screen)) || (rest !== 'cleared' ? replyChoices(claude) : null) : null,
         eta: screens ? windowEta(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
@@ -1219,6 +1221,16 @@ function chooseAnswers(s, body) {
   if (!body || typeof body.key !== 'string' || !body.picks || typeof body.picks !== 'object') return { status: 400, error: 'bad json' };
   const c = settled(windowClaude(s));
   if (c?.status !== 'idle') return { status: 409, error: 'Claude is not waiting for your reply in this window' };
+  // The card for a blocked call takes its key letter after Ctrl+X, also with words typed in the box.
+  const card = s.tmux ? blockedLib.parse(screenLines(s.id)) : null;
+  if (card) {
+    if (card.key !== body.key) return { status: 409, error: 'Claude is asking something else now. Look again before answering.' };
+    const o = card.questions[0].options.find((x) => x.key === body.picks['1']);
+    if (!o) return { status: 400, error: 'that is not one of the answers' };
+    tmux('send-keys', '-t', SESSION_PREFIX + s.id, 'C-x');
+    tmux('send-keys', '-t', SESSION_PREFIX + s.id, '-l', o.key);
+    return { status: 200, ok: true, text: o.key, toast: { o: 'Allowed once.', y: 'Allowed for this session.', d: 'Denied.' }[o.key] || `Sent ${o.text}.` };
+  }
   const choices = replyChoices(c);
   if (choices?.key !== body.key) return { status: 409, error: 'Claude has asked something else since. Look again before answering.' };
   const code = choicesLib.answerCode(choices, body.picks);

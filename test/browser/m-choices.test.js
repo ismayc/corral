@@ -95,3 +95,18 @@ test('the bar under a window offers the choices, and they go when Claude moves o
   await settle();
   assert.equal(p.$('#askbar').hidden, true);
 });
+
+test('the card of a blocked call shows its answers by name, and the toast says what was done', async () => {
+  const BLOCKED = { key: 'kb', kind: 'blocked', questions: [{ n: '1', text: 'Run anyway? Auto mode blocked it: X\nClaude says: Push\ngit push', options: [
+    { key: 'o', text: 'Once' }, { key: 'y', text: 'For this session' }, { key: 'd', text: 'Deny' }] }] };
+  const p = await phone([win('a', { claude: claude('idle', { choices: BLOCKED }) })], { routes: { 'POST /api/sessions/a/choose': { ok: true, text: 'y', toast: 'Allowed for this session.' } } });
+  const box = p.card('a').querySelector('.choices');
+  assert.equal(box.querySelector('.ck'), null);
+  assert.deepEqual(opts(box), [['Once', 'false'], ['For this session', 'false'], ['Deny', 'false']]);
+  assert.equal(box.querySelector('.copt').title, 'Once');
+  assert.match(box.querySelector('.cqt').textContent, /^Run anyway\?.*\nClaude says: Push\ngit push$/);
+  p.button('For this session', box).click();
+  await settle();
+  assert.deepEqual(chose(p), [{ key: 'kb', picks: { 1: 'y' } }]);
+  assert.equal(p.toast(), 'Allowed for this session.');
+});

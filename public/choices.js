@@ -43,7 +43,7 @@ window.CorralChoices = (() => {
       } catch { /* reported below */ }
       if (r?.ok) {
         picked.delete(c.key);
-        opts.toast(`Sent ${j.text}.`);
+        opts.toast(j.toast || `Sent ${j.text}.`);
         opts.done();
         return;
       }
@@ -60,8 +60,10 @@ window.CorralChoices = (() => {
         b.type = 'button';
         b.dataset.n = q.n;
         b.dataset.key = o.key;
-        b.title = `Answer ${q.n}${o.key}`;
-        b.append(el('span', 'ck', o.key), el('span', 'ctext', o.text));
+        // A blocked call's card (lib/blocked.js) is answered by name; its keys are Claude Code's, not letters to read.
+        b.title = c.kind === 'blocked' ? o.text : `Answer ${q.n}${o.key}`;
+        if (c.kind !== 'blocked') b.append(el('span', 'ck', o.key));
+        b.append(el('span', 'ctext', o.text));
         if (o.recommended) b.append(el('span', 'crec', 'recommended'));
         b.onclick = () => {
           if (one) return send({ [q.n]: o.key });
