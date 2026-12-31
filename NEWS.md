@@ -5,6 +5,14 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **"‹ Corral" stays at the top of the spaces page** (December 30, 2026).
+  On `/spaces`, the link back sits in a bar at the top left that stays in
+  place while the page scrolls, with the section bar under it. It shows on
+  every visit: to the phone list when the phone opened the page, else to
+  the Mac page, which sends a phone on to the phone list. Artifacts now
+  keep the date a conversation first named them, so a later reply that
+  lists old Artifacts again no longer gives them all that day's date.
+
 - **A window's name lists its space's Artifacts** (December 30, 2026). On
   the Mac page and in a pop-out, a click on the name in a window's title bar
   opens a menu under it with the space's claude.ai Artifacts, Tailnet pages,

@@ -298,12 +298,12 @@ test('the menu says when there is nothing, and when the links could not be read,
   assert.deepEqual(p.text('#space-zeta .links a'), ['Rower day']);
 });
 
-test('a link back to the phone list shows only when the phone\'s More menu opened the page', async () => {
+test('"‹ Corral" is always in a bar at the top, to the phone list from More, else to "/"', async () => {
   let p = await page();
-  assert.equal(p.$('#back').hidden, true);
+  assert.equal(p.$('#back').closest('#backbar').parentElement.tagName, 'MAIN');
+  assert.equal(p.$('#back').getAttribute('href'), '/');
   unloadPage();
   p = await page({}, { url: '/spaces?from=m' });
-  assert.equal(p.$('#back').hidden, false);
   assert.equal(p.$('#back').getAttribute('href'), '/m');
 });
 
@@ -313,7 +313,7 @@ test('?space= goes to that space, opens its folded group and its menu once, and 
   assert.equal(p.window.scrolled, 'space-corral');
   assert.equal(p.$('#space-corral .links').hidden, false);
   assert.deepEqual(p.text('#space-corral .links h3'), ['Artifacts', 'Tailnet pages', 'Files Claude made']);
-  assert.equal(p.$('#back').hidden, false);
+  assert.equal(p.$('#back').getAttribute('href'), '/m');
   // A later reload of the list (after Keep, here) leaves the rows as they are drawn.
   await p.click(p.btn(p.$('#space-zeta'), 'Keep'));
   assert.equal(p.api.called('GET', '/api/space-use/links').length, 1);

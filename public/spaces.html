@@ -24,8 +24,10 @@
   h2 { font:700 19px var(--brand); margin:0 0 4px; }
   .sub, .note { color:var(--muted); font-size:13px; margin:0; max-width:68ch; }
   #error { color:var(--blocked); margin-top:6px; }
-  /* Back to the phone list, shown only when the phone's More menu opened this page (?from=m). */
-  #back { display:inline-block; padding:10px 0; margin:-10px 0 4px; font-size:16px; color:var(--lavender); text-decoration:none; }
+  /* "‹ Corral" in a bar that stays at the top left while the page scrolls; the section nav sticks under it. */
+  #backbar { position:sticky; top:0; z-index:21; height:44px; display:flex; align-items:center; background:var(--ground);
+             margin:-20px -16px 8px; padding:0 16px; }
+  #back { padding:8px 12px 8px 0; font-size:16px; font-weight:600; color:var(--lavender); text-decoration:none; }
   a { color:inherit; }
   button { font:inherit; font-size:13px; color:var(--text); background:var(--raise); border:1px solid var(--rail);
            border-radius:6px; padding:3px 10px; cursor:pointer; }
@@ -61,7 +63,8 @@
     text-decoration:none; color:var(--muted); }
   nav[data-sticky-nav] a b { color:var(--text); font-weight:600; margin-left:4px; }
   nav[data-sticky-nav] a[aria-current="true"] { background:var(--you-bg); color:var(--text); }
-  section[id] { scroll-margin-top:60px; padding-top:26px; }
+  section[id] { scroll-margin-top:104px; padding-top:26px; }
+  nav[data-sticky-nav] { top:44px; }
 
   .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; font-size:13px; color:var(--muted); }
   .rows { list-style:none; margin:6px 0 0; padding:0; }
@@ -108,7 +111,7 @@
 </head>
 <body>
 <main>
-  <a id="back" href="/m" hidden>&lsaquo; Corral</a>
+  <div id="backbar"><a id="back" href="/">&lsaquo; Corral</a></div>
   <h1>Spaces you have not used</h1>
   <p class="sub" id="asof">Loading…</p>
   <p class="sub" id="error" hidden></p>
