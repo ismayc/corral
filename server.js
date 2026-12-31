@@ -20,6 +20,7 @@ const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const { BoundedMap } = require('./lib/bounded-map');
 const logcap = require('./lib/logcap');
+const spaceUseLib = require('./lib/spaceuse');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
 const weeklyLib = require('./lib/weekly');
@@ -373,6 +374,10 @@ const weekly = weeklyLib.createWeekly({
 });
 const LEGACY_DATA_DIR = path.join(os.homedir(), '.local/share/webterm'); // the data directory before the rename
 const LEDGER_FILE = path.join(DATA_DIR, 'projects.json');
+// Which herdr spaces are in use, for the /spaces page (lib/spaceuse.js): the prompt history, and the page's own
+// file of spaces marked Keep, a row of counts a day, and the spaces closed from the page.
+const promptIndex = spaceUseLib.createPromptIndex(path.join(os.homedir(), '.claude/history.jsonl'), os.homedir());
+const spaceStore = spaceUseLib.createStore(path.join(DATA_DIR, 'space-use.json'));
 const SORT_BIN = process.env.CORRAL_SORT_BIN || path.join(__dirname, 'scripts', 'herdr-sort-spaces');
 const SKIP_ROOT_PREFIXES = ['/tmp', '/private/tmp', '/var/folders', '/private/var/folders'];
 const ledger = new Map(); // root -> {root, label, firstSeen, lastSeen}
@@ -2836,6 +2841,34 @@ async function closeSpace(id) {
   return { status: 200, ok: true, label: sp.label, windows: mine.length };
 }
 
+// Every open herdr space with its last prompt, for the /spaces page, and today's counts kept for its table.
+async function spaceUse(now = Date.now()) {
+  const snap = await herdrSnapshot();
+  if (!snap.available) return { status: 502, error: 'herdr not reachable' };
+  const windows = new Map();
+  for (const s of sessions.values()) if (s.space && !s.exited) windows.set(s.space, (windows.get(s.space) || 0) + 1);
+  const prompts = promptIndex();
+  const rows = spaceUseLib.build({ spaces: snap.spaces, prompts, keep: spaceStore.data.keep, groups: categories.assign, windows, now });
+  const c = spaceUseLib.counts(rows);
+  spaceStore.record(c, now);
+  return { status: 200, asOf: now, since: prompts.first, rows, counts: c, trend: spaceStore.data.trend, closed: spaceStore.data.closed };
+}
+
+// Closes a space from the /spaces page, and lists it there under "Closed from this page" so it can be reopened.
+async function closeSpaceFromPage(id) {
+  const sp = (await herdrSnapshot()).spaces.find((s) => s.id === id);
+  const r = await closeSpace(id);
+  if (r.status === 200 && sp?.root) spaceStore.closed(sp.root, sp.label);
+  return r;
+}
+
+// Reopens a space closed from the /spaces page, and takes it off that list.
+async function reopenFromPage(root) {
+  const r = await reopenProject(root);
+  if (r.status === 200 || r.status === 409) spaceStore.reopened(root);
+  return r;
+}
+
 // Creates a herdr space for a ledger project, then re-sorts the spaces alphabetically with the
 // existing herdr-sort-spaces script (best effort; the new space is kept either way).
 // Makes a herdr space for a project in the ledger, or for one of the new repos. A space closed until a date
@@ -3696,6 +3729,27 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (url.pathname === '/api/weekly' && req.method === 'GET') return send(res, 200, weekly());
+  if (url.pathname === '/api/space-use' && req.method === 'GET') {
+    const { status, ...r } = await spaceUse();
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/space-use/keep' && req.method === 'POST') {
+    const body = await readJson(req);
+    const err = body ? spaceStore.keep(body.root, body.days === undefined ? null : body.days) : 'bad json';
+    return err ? send(res, 400, { error: err }) : send(res, 200, { ok: true, keep: spaceStore.data.keep[body.root] || null });
+  }
+  if (url.pathname === '/api/space-use/close' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body || typeof body.space !== 'string') return send(res, 400, { error: 'bad json' });
+    const { status, ...r } = await closeSpaceFromPage(body.space);
+    return send(res, status, r);
+  }
+  if (url.pathname === '/api/space-use/reopen' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (!body || typeof body.root !== 'string') return send(res, 400, { error: 'bad json' });
+    const { status, ...r } = await reopenFromPage(body.root);
+    return send(res, status, r);
+  }
   if (url.pathname === '/api/overview' && req.method === 'GET') {
     const rows = overview();
     // The iPhone widget asks with ?acts=1 for the codes of its buttons (widgetActs).
@@ -3995,7 +4049,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET') {
     if (VENDOR[url.pathname]) return serveFile(res, path.join(__dirname, VENDOR[url.pathname]));
-    const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname === '/view' ? 'view.html' : url.pathname === '/pop' ? 'pop.html' : url.pathname === '/weekly' ? 'weekly.html' : url.pathname.slice(1);
+    const rel = url.pathname === '/' ? 'index.html' : url.pathname === '/m' ? 'm.html' : url.pathname === '/view' ? 'view.html' : url.pathname === '/pop' ? 'pop.html' : url.pathname === '/weekly' ? 'weekly.html' : url.pathname === '/spaces' ? 'spaces.html' : url.pathname.slice(1);
     const file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, { error: 'forbidden' });
     return serveFile(res, file);
@@ -4090,6 +4144,7 @@ function start(port = PORT) {
   setInterval(checkBattery, 60000).unref();
   capServerLog();
   setInterval(capServerLog, 3600000).unref(); // server.log stays under 5 MB (lib/logcap.js)
+  setInterval(spaceUse, 3600000).unref(); // the /spaces page's row of counts a day, kept with no page open
   setTimeout(checkJobs, 30000).unref(); // the first look only records which jobs fail already
   setInterval(checkJobs, 600000).unref();
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
@@ -4099,7 +4154,7 @@ function start(port = PORT) {
 }
 
 module.exports = {
-  start, shutdown, capServerLog, server, wss, sessions, ledger, openWith, lastSeen,
+  start, shutdown, capServerLog, spaceUse, spaceStore, server, wss, sessions, ledger, openWith, lastSeen,
   // Module state the tests read and set.
   state: {
     get tailnet() { return tailnet; }, set tailnet(v) { tailnet = v; },

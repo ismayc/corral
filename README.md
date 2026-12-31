@@ -433,6 +433,28 @@ For this to happen with no one at the Mac:
 - **A MacBook** cannot restart after power loss until it has power again,
   and may need its lid opened or power button pressed to start.
 
+### Find and close unused spaces
+
+`/spaces` (on the Mac, or on the phone at the tailnet address) lists every
+open herdr space by the last prompt typed in its folder: never used, over 90
+days, 31 to 90 days, kept, and used in the last 30 days. A strip at the top
+shows every space as a dot by days since its last prompt. Each row has:
+
+- **Close**, which needs a second click, ends the herdr space and any Corral
+  windows in it, and lists it under "Closed from this page" with Reopen. The
+  folder stays.
+- **Keep 90 days** or **Keep**, which moves it to Kept until the mark runs
+  out or you stop keeping it.
+
+Tick several, or use Select all, to close a group in one go. An "Over time"
+table keeps one row of counts a day, taken each hour while Corral runs.
+
+"Used" comes from Claude Code's prompt history (`~/.claude/history.jsonl`,
+from April 21, 2026), not from the transcripts, which Claude Code deletes
+after 30 days. A prompt in a folder that is its own space counts only for
+that space. The page keeps its marks, counts, and closed list in
+`~/.local/share/corral/space-use.json`.
+
 ### Hear when Corral stops
 
 ```sh

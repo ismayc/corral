@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unused spaces · Corral</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
+<style>
+  /* The unused spaces page (spaces.js). Colors are in theme.css, so it follows Corral's light and dark themes. */
+  @font-face { font-family:'Bricolage Grotesque'; font-style:normal; font-weight:400 800; font-display:swap;
+               src:url(/fonts/bricolage-grotesque-latin.woff2) format('woff2'); }
+  :root { --brand:'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, sans-serif;
+          --fresh:var(--working); --stale:var(--blocked); --never:var(--muted); }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { background:var(--ground); }
+  body { margin:0; color:var(--text); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:20px 16px 64px; }
+  h1 { font:800 30px/1.15 var(--brand); margin:0 0 6px; letter-spacing:-.01em; }
+  h2 { font:700 19px var(--brand); margin:0 0 4px; }
+  .sub, .note { color:var(--muted); font-size:13px; margin:0; max-width:68ch; }
+  #error { color:var(--blocked); margin-top:6px; }
+  a { color:inherit; }
+  button { font:inherit; font-size:13px; color:var(--text); background:var(--raise); border:1px solid var(--rail);
+           border-radius:6px; padding:3px 10px; cursor:pointer; }
+  button:hover { background:var(--sel); }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline:2px solid var(--lavender); outline-offset:2px; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.arm { background:var(--blocked); border-color:var(--blocked); color:#fff; }
+
+  /* The strip: every open space as a dot, by days since its last prompt, from today on the left to never on
+     the right. Days go on a square-root scale, so the last month gets room and half a year still fits. */
+  .strip { position:relative; margin:22px 0 6px; padding:0 0 26px; }
+  .lane { position:relative; height:74px; border-bottom:1px solid var(--rail); }
+  .never-zone { position:absolute; top:0; bottom:0; right:0; width:var(--zone, 12%); border-left:1px dashed var(--rail);
+                background:repeating-linear-gradient(135deg, transparent 0 6px, var(--raise) 6px 7px); }
+  .dot { position:absolute; width:9px; height:9px; margin:-4.5px 0 0 -4.5px; border-radius:50%; padding:0; border:0;
+         background:var(--fresh); cursor:pointer; }
+  .dot.idle30 { background:color-mix(in srgb, var(--fresh), var(--stale)); }
+  .dot.idle90 { background:var(--stale); }
+  .dot.never { background:transparent; box-shadow:inset 0 0 0 1.5px var(--never); }
+  .dot.kept { background:var(--lavender); }
+  .dot:hover, .dot:focus-visible { transform:scale(1.6); outline:none; z-index:2; }
+  .tick { position:absolute; top:78px; transform:translateX(-50%); font-size:11px; color:var(--muted); white-space:nowrap; }
+  .tick.end { transform:none; right:0; left:auto; }
+  .tick.start { transform:none; }
+  .key { display:flex; flex-wrap:wrap; gap:4px 14px; color:var(--muted); font-size:12px; margin:2px 0 0; }
+  .key i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+
+  nav[data-sticky-nav] { position:sticky; top:0; z-index:20; display:flex; gap:6px; background:var(--ground);
+    margin:18px -16px 0; padding:8px 16px; flex-wrap:wrap; box-shadow:0 1px 0 var(--rail); }
+  @media (max-width:640px) { nav[data-sticky-nav] { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+    nav[data-sticky-nav]::-webkit-scrollbar { display:none; } }
+  nav[data-sticky-nav] a { flex:0 0 auto; white-space:nowrap; padding:5px 12px; border-radius:999px; font-size:14px;
+    text-decoration:none; color:var(--muted); }
+  nav[data-sticky-nav] a b { color:var(--text); font-weight:600; margin-left:4px; }
+  nav[data-sticky-nav] a[aria-current="true"] { background:var(--you-bg); color:var(--text); }
+  section[id] { scroll-margin-top:60px; padding-top:26px; }
+
+  .bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:8px 0; font-size:13px; color:var(--muted); }
+  .rows { list-style:none; margin:6px 0 0; padding:0; }
+  .row { display:grid; grid-template-columns:22px minmax(0, 1fr) auto; gap:2px 10px; align-items:start;
+         padding:9px 4px; border-top:1px solid var(--rail); }
+  .row:target, .row.flash { background:var(--sel); }
+  .row input { margin:4px 0 0; }
+  .name { font-weight:650; overflow-wrap:anywhere; }
+  .where { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .facts { grid-column:2; grid-row:2; color:var(--muted); font-size:12.5px; display:flex; flex-wrap:wrap; gap:2px 12px; }
+  .facts .warn { color:var(--blocked); }
+  .acts { grid-row:1 / span 2; grid-column:3; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .empty { color:var(--muted); font-size:13px; padding:10px 4px; border-top:1px solid var(--rail); }
+  details > summary { cursor:pointer; color:var(--muted); font-size:13px; margin-top:6px; }
+
+  table { border-collapse:collapse; width:100%; font-size:13px; margin-top:8px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:4px 8px; border-bottom:1px solid var(--rail); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; font-size:12px; }
+  #status { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); background:var(--panel);
+            border:1px solid var(--rail); border-radius:8px; padding:8px 14px; font-size:13px; box-shadow:var(--shadow); }
+  @media (max-width:520px) {
+    h1 { font-size:24px; }
+    .row { grid-template-columns:22px minmax(0, 1fr); }
+    .acts { grid-row:3; grid-column:2; justify-content:flex-start; }
+    th:nth-child(4), td:nth-child(4) { display:none; }
+  }
+  @media (prefers-reduced-motion:no-preference) { .dot { transition:transform .12s; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Spaces you have not used</h1>
+  <p class="sub" id="asof">Loading…</p>
+  <p class="sub" id="error" hidden></p>
+  <div class="strip" id="strip" aria-label="Each open space by days since its last prompt">
+    <div class="lane" id="lane"><div class="never-zone"></div></div>
+  </div>
+  <div class="key">
+    <span><i style="background:var(--fresh)"></i>Last 30 days</span>
+    <span><i style="background:color-mix(in srgb, var(--fresh), var(--stale))"></i>31 to 90 days</span>
+    <span><i style="background:var(--stale)"></i>Over 90 days</span>
+    <span><i style="box-shadow:inset 0 0 0 1.5px var(--never)"></i>Never</span>
+    <span><i style="background:var(--lavender)"></i>Kept</span>
+  </div>
+  <nav data-sticky-nav id="nav"></nav>
+
+  <section id="never">
+    <h2>Never used</h2>
+    <p class="note">No prompt typed in the folder since the prompt history starts.</p>
+    <div class="bar"><button type="button" data-pick-all="never">Select all</button><button type="button" data-close-all="never" hidden></button></div>
+    <ul class="rows"></ul>
+  </section>
+  <section id="idle90">
+    <h2>Over 90 days</h2>
+    <div class="bar"><button type="button" data-pick-all="idle90">Select all</button><button type="button" data-close-all="idle90" hidden></button></div>
+    <ul class="rows"></ul>
+  </section>
+  <section id="idle30">
+    <h2>31 to 90 days</h2>
+    <div class="bar"><button type="button" data-pick-all="idle30">Select all</button><button type="button" data-close-all="idle30" hidden></button></div>
+    <ul class="rows"></ul>
+  </section>
+  <section id="kept">
+    <h2>Kept</h2>
+    <p class="note">Spaces you marked to keep. A mark that runs out puts the space back in its group.</p>
+    <ul class="rows"></ul>
+  </section>
+  <section id="active">
+    <h2>Used in the last 30 days</h2>
+    <details><summary id="active-sum">Show them</summary><ul class="rows"></ul></details>
+  </section>
+  <section id="trend">
+    <h2>Over time</h2>
+    <p class="note">One row a day, taken each hour while Corral runs. The record starts December 30, 2026.</p>
+    <table><thead><tr><th>Day</th><th>Open</th><th>Never</th><th>Over 90 days</th><th>31 to 90</th><th>Kept</th></tr></thead>
+      <tbody id="trend-rows"></tbody></table>
+  </section>
+  <section id="closed">
+    <h2>Closed from this page</h2>
+    <p class="note">Closing ends the space in herdr and any Corral windows in it. The folder stays, so Reopen brings it back.</p>
+    <ul class="rows"></ul>
+  </section>
+  <section id="about">
+    <h2>About the numbers</h2>
+    <p class="note">"Used" means a prompt typed in Claude Code in the space's folder or a folder under it, on this
+      MacBook, from Claude Code's prompt history. That history starts April 21, 2026, so "never" means not since
+      then. A folder that is its own space counts only for that space, not for the one above it. Opening a window
+      without typing a prompt does not count. Each open space holds one of the Mac's 511 terminals (ptys), so closing
+      the ones you do not use also keeps the Mac away from that limit.</p>
+  </section>
+  <div id="status" role="status" hidden></div>
+</main>
+<script src="/clientlog.js"></script>
+<script src="/fresh.js"></script>
+<script src="/spaces.js"></script>
+</body>
+</html>

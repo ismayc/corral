@@ -5,6 +5,15 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **A page for unused spaces** (December 30, 2026). `/spaces` lists every
+  open herdr space by the last prompt typed in its folder, from Claude
+  Code's prompt history (from April 21, 2026), and groups them: never used,
+  over 90 days, 31 to 90 days, kept, and active. A strip of dots shows them
+  all by age. Close (with a second click), Keep for 90 days or for good,
+  Select all, and Reopen for spaces closed there. One row of counts a day
+  shows the trend. Each open space holds one of the Mac's 511 ptys, so
+  closing unused ones keeps that limit further off.
+
 - **Corral no longer uses up the Mac's terminals** (December 30, 2026).
   node-pty 1.1.0 left two pseudo-terminals open in the server each time it
   started a process on macOS, so every window opened and every phone
