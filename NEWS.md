@@ -5,6 +5,12 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **Two WebSocket security fixes** (December 30, 2026). The `ws` library
+  moves from 8.23.1 to 8.23.4, which fixes two ways that bad WebSocket data
+  could crash the server or use up its memory (GitHub's two high-severity
+  Dependabot alerts). The test-only `parse5` moves to 8.1.1 for a similar
+  fix.
+
 - **A page for unused spaces** (December 30, 2026). `/spaces` lists every
   open herdr space by the last prompt typed in its folder, from Claude
   Code's prompt history (from April 21, 2026), and groups them: never used,
