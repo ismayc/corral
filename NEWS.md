@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## 0.15.0 (December 27, 2026)
+## 0.16.0 (December 31, 2026)
 
 - **Tap the answers to a Questions block** (December 31, 2026). When
   Claude's last reply ends with a **Questions** block (numbered questions
@@ -102,6 +102,8 @@ in `package.json`.
   `server.log`, which nothing trimmed before, now stays under 5 MB: past
   that, the server moves its lines to `server.log.1` and starts the file
   again.
+
+## 0.15.0 (December 27, 2026)
 
 - **A guessed group for a new space** (December 27, 2026). When a new herdr
   space lands in Uncategorized, the Mac page now asks "put it in
