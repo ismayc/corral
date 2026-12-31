@@ -55,6 +55,17 @@
   .menu .qrow button { flex:none; padding:0 6px; color:var(--muted); }
   .menu .pwhen, .menu .mnote { color:var(--muted); font-size:11px; }
   .menu .mnote { padding:4px 9px; }
+  /* The name opens a menu of the space's Artifacts, Tailnet pages, and files (public/spacelinks.js). */
+  #label.haslinks { cursor:pointer; }
+  #label.haslinks:hover { text-decoration:underline; }
+  .menu .links { padding:2px 9px 6px; font-size:13px; }
+  .menu .links h3 { font:600 12px var(--brand); margin:8px 0 2px; color:var(--muted); }
+  .menu .links ul { list-style:none; margin:0; padding:0; }
+  .menu .links li { display:flex; align-items:baseline; gap:10px; padding:3px 0; overflow-wrap:anywhere; }
+  .menu .links li a { color:var(--text); }
+  .menu .links .when { color:var(--muted); font-size:11px; white-space:nowrap; margin-left:auto; }
+  .menu .links button { white-space:nowrap; flex:none; border-color:var(--rail); padding:1px 8px; }
+  .menu .links .note { margin:4px 0; color:var(--muted); font-size:12px; }
   .menu input { margin:6px 0 4px; }
 
   #main { flex:1; min-height:0; display:flex; }
@@ -205,6 +216,7 @@
 <script src="/usage.js"></script>
 <script src="/markdown.js"></script>
 <script src="/editor.js"></script>
+<script src="/spacelinks.js"></script>
 <script src="/pop.js"></script>
 </body>
 </html>

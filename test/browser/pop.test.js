@@ -916,3 +916,44 @@ test('right-click on a folder offers Finder, and says how that went', async () =
   await settle();
   assert.equal(p.toast(), 'Could not open docs: Could not reach Corral.');
 });
+
+test('a click on the name lists the space\'s Artifacts, Tailnet pages, and files under it', async () => {
+  const opened = [];
+  const p = await pop({ routes: {
+    'GET /api/space-use/links': { root: '/Users/me/repos/alpha', items: [
+      { kind: 'artifact', href: 'https://claude.ai/artifact/XyZ', label: 'Rower day', at: 0 },
+      { kind: 'file', href: 'out/report.html', label: 'out/report.html', at: 0 },
+    ] },
+    'POST /api/open': (r) => { opened.push(r.body); return opened.length === 1 ? { ok: true } : new Error('offline'); },
+  } });
+  const name = p.$('#label');
+  assert.ok(name.classList.contains('haslinks'));
+  assert.match(name.title, /Artifacts/);
+  name.click();
+  await settle();
+  const m = p.$('.menu');
+  assert.equal(m.querySelector('.mhead').textContent, 'Artifacts, pages, and files in alpha');
+  assert.deepEqual(p.api.called('GET', '/api/space-use/links').map((c) => c.query), [{ space: 'sp1' }]);
+  assert.deepEqual([...m.querySelectorAll('h3')].map((h) => h.textContent), ['Artifacts', 'Files Claude made']);
+  assert.deepEqual([...m.querySelectorAll('a')].map((a) => a.textContent), ['Rower day']);
+  const open = [...m.querySelectorAll('button')].find((b) => b.textContent === 'Open on Mac');
+  open.click();
+  await settle();
+  assert.deepEqual(opened, [{ space: 'sp1', path: 'out/report.html', app: 'system' }]);
+  assert.equal(p.toast(), 'Opened out/report.html on the Mac.');
+  open.click();
+  await settle();
+  assert.equal(p.toast(), 'out/report.html did not open: Could not reach Corral.');
+  p.api.routes['POST /api/open'] = { error: 'macOS could not open it' };
+  open.click();
+  await settle();
+  assert.equal(p.toast(), 'out/report.html did not open: macOS could not open it');
+});
+
+test('a window with no space has a plain name in the pop-out', async () => {
+  const p = await pop({ routes: { 'GET /api/sessions': { sessions: [win({ space: null })] } } });
+  assert.ok(!p.$('#label').classList.contains('haslinks'));
+  p.$('#label').click();
+  await settle();
+  assert.equal(p.$('.menu'), null);
+});

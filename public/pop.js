@@ -516,6 +516,17 @@ $('#lastprompt').onclick = async () => {
   m.scrollTop = m.scrollHeight;
 };
 
+// A click on the name lists the space's Artifacts, Tailnet pages, and files (public/spacelinks.js).
+async function linksMenu() {
+  const box = h('div', { class: 'links' });
+  const m = menuUnder($('#label'), h('div', { class: 'mhead' }, `Artifacts, pages, and files in ${info.label}`), box);
+  m.style.left = `${Math.max(8, $('#label').getBoundingClientRect().left)}px`;
+  await window.CorralLinks.fill(box, info.space, async (x) => {
+    const r = await getJson('/api/open', { method: 'POST', body: { space: info.space, path: x.href, app: 'system' } }).catch(() => ({ error: 'Could not reach Corral.' }));
+    toast(r.ok ? `Opened ${x.label} on the Mac.` : `${x.label} did not open: ${r.error}`);
+  });
+}
+
 // Send back: the Mac page puts the window back into a zone (app.js listens on this channel), and this
 // browser window closes. A browser window the page did not open itself may refuse to close; the note says
 // what to do then.
@@ -552,6 +563,11 @@ async function start() {
     return;
   }
   $('#label').textContent = info.label;
+  if (info.space) {
+    $('#label').classList.add('haslinks');
+    $('#label').title = 'Artifacts, Tailnet pages, and files from this space\'s conversations';
+    $('#label').onclick = linksMenu;
+  }
   $('#cwd').textContent = info.cwd.replace(/^\/Users\/[^/]+/, '~');
   showFiles(load(filesKey(), true));
   fillTree($('#tree'), '');

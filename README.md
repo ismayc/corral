@@ -452,9 +452,11 @@ replies (an Artifact by the title Claude published it under), and the files
 Claude wrote for review (HTML, PDF, Word, PowerPoint, Excel, images) that
 still exist in the folder, each with Open on Mac. Claude Code deletes
 transcripts after 30 days, so the page keeps what it finds and adds to it.
-For an open space, **Pages, Artifacts, and files** in its window menu (the ⋯
-menu on the Mac page or on a phone card) opens this page at that space with
-the menu open. On the phone, **More** also links here.
+The same list shows in a window itself: click the name in a window's title
+bar (on the Mac page or in a pop-out), or pick **Artifacts, pages, and
+files…** in a space's ⋯ menu. On a phone card, **Pages, Artifacts, and
+files** in its ⋯ menu opens this page at that space with the menu open, and
+**More** also links here.
 
 Tick several, or use Select all, to close a group in one go. An "Over time"
 table keeps one row of counts a day, taken each hour while Corral runs.

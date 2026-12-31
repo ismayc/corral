@@ -108,7 +108,7 @@ test('findLinks reads the space\'s conversations, not a child space\'s or a look
   fs.chmodSync(shut, 0o700);
 });
 
-test('merge keeps one item per link with its newest sighting and any name, files that exist, newest first, a few of each', () => {
+test('merge keeps one item per link with its first sighting and any name, files that exist, newest first, a few of each', () => {
   const root = tmp();
   fs.writeFileSync(path.join(root, 'here.html'), '');
   const saved = [
@@ -122,7 +122,11 @@ test('merge keeps one item per link with its newest sighting and any name, files
     ...Array.from({ length: L.PER_KIND + 3 }, (_, i) => ({ kind: 'artifact', href: `https://claude.ai/artifact/n${i}`, label: null, at: 100 + i })),
   ];
   const out = L.merge(saved, found, { root });
-  assert.deepEqual(out.filter((x) => x.kind === 'tailnet'), [{ kind: 'tailnet', href: 'https://m.t.ts.net:1', label: 'Old name', at: 7 }]);
+  assert.deepEqual(out.filter((x) => x.kind === 'tailnet'), [{ kind: 'tailnet', href: 'https://m.t.ts.net:1', label: 'Old name', at: 5 }]);
+  // A later reply that names an Artifact again keeps the date it was first named; an unknown time (0) gives way.
+  const again = L.merge([{ kind: 'artifact', href: 'https://claude.ai/artifact/B', label: 'B', at: 50 }, { kind: 'artifact', href: 'https://claude.ai/artifact/C', label: null, at: 0 }],
+    [{ kind: 'artifact', href: 'https://claude.ai/artifact/B', label: null, at: 900 }, { kind: 'artifact', href: 'https://claude.ai/artifact/C', label: null, at: 40 }], { root });
+  assert.deepEqual(again.map((x) => [x.href.slice(-1), x.label, x.at]), [['B', 'B', 50], ['C', null, 40]]);
   assert.deepEqual(out.filter((x) => x.kind === 'file').map((x) => x.href), ['here.html']);
   const arts = out.filter((x) => x.kind === 'artifact');
   assert.equal(arts.length, L.PER_KIND);

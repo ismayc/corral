@@ -5,11 +5,14 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
-- **A space's Artifacts from its window menu** (December 30, 2026). The ⋯
-  menu of a space on the Mac page, and of a card on the phone, has **Pages,
-  Artifacts, and files**. It opens `/spaces?space=<id>` (in a new tab on
-  the Mac), which opens that space's group, scrolls to it, and opens its
-  menu. The menu now lists Artifacts first, before Tailnet pages.
+- **A window's name lists its space's Artifacts** (December 30, 2026). On
+  the Mac page and in a pop-out, a click on the name in a window's title bar
+  opens a menu under it with the space's claude.ai Artifacts, Tailnet pages,
+  and the files Claude made, in that window. The ⋯ menu of a space has
+  **Artifacts, pages, and files…**, which shows the same list in place of
+  the menu. On the phone, the ⋯ menu of a card still opens
+  `/spaces?space=<id>` with that space's menu open. The list is drawn by
+  one shared file, `public/spacelinks.js`, on all three pages.
 
 - **The spaces page on the phone** (December 30, 2026). The phone page's
   More menu has a link, "Spaces: pages, Artifacts, and files", to

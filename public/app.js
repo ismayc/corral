@@ -340,8 +340,15 @@ function attach(info, quiet) {
   if (open.has(info.id)) return minimized.has(info.id) || tray.includes(info.id) ? restore(info.id) : setFocus(info.id);
   const el = document.createElement('div');
   el.className = 'win';
-  el.innerHTML = `<div class="title"><span class="dot"></span><span class="t"></span><span class="use" hidden></span><span class="cwd"></span><button class="queue" hidden title="Prompts to send when Claude finishes">Queue</button><button class="pop" title="Pop out into a browser window of its own, with this space's files and tabs">&#10697;</button><button class="min" title="Minimize to the bottom bar (keeps running)">&#8211;</button><button class="close" title="Close and kill shell">&times;</button></div><div class="term"></div>`;
-  el.querySelector('.t').textContent = info.label;
+  el.innerHTML = `<div class="title"><span class="dot"></span><span class="t"><span class="tn"></span></span><span class="use" hidden></span><span class="cwd"></span><button class="queue" hidden title="Prompts to send when Claude finishes">Queue</button><button class="pop" title="Pop out into a browser window of its own, with this space's files and tabs">&#10697;</button><button class="min" title="Minimize to the bottom bar (keeps running)">&#8211;</button><button class="close" title="Close and kill shell">&times;</button></div><div class="term"></div>`;
+  // A click on the name lists the space's Artifacts, Tailnet pages, and files in a menu under it.
+  el.querySelector('.tn').textContent = info.label;
+  if (info.space) {
+    const t = el.querySelector('.tn');
+    t.classList.add('haslinks');
+    t.title = 'Artifacts, Tailnet pages, and files from this space\'s conversations';
+    t.onclick = (e) => { e.stopPropagation(); linksMenu({ id: info.space, label: info.label }, t); };
+  }
   el.querySelector('.cwd').textContent = info.cwd.replace(/^\/Users\/[^/]+/, '~');
   const slot = document.createElement('div');
   slot.className = 'slot';
@@ -740,10 +747,9 @@ function catMenu(list, anchor) {
     past.textContent = 'Past conversations…';
     past.onclick = (e) => { e.stopPropagation(); historyPanel(m, list[0]); };
     m.append(past);
-    // The space's Tailnet pages, Artifacts, and files, in its menu on the /spaces page, in a new tab.
     const links = document.createElement('button');
-    links.textContent = 'Pages, Artifacts, and files';
-    links.onclick = () => { closeMenu(); window.open(`/spaces?space=${encodeURIComponent(list[0].id)}`, '_blank', 'noopener'); };
+    links.textContent = 'Artifacts, pages, and files…';
+    links.onclick = (e) => { e.stopPropagation(); linksPanel(m, list[0]); };
     m.append(links);
     if (list[0].root) {
       const rn = document.createElement('button');
@@ -926,6 +932,34 @@ async function historyPanel(m, s) {
   const b = m.getBoundingClientRect();
   m.style.left = `${Math.max(8, Math.min(b.left, innerWidth - m.offsetWidth - 8))}px`;
   m.style.top = `${Math.max(8, Math.min(b.top, innerHeight - m.offsetHeight - 8))}px`;
+}
+
+// The space menu turns into the list of the space's Artifacts, Tailnet pages, and files (public/spacelinks.js).
+async function linksPanel(m, s) {
+  m.replaceChildren();
+  m.classList.add('histmenu', 'linksmenu');
+  m.appendChild(Object.assign(document.createElement('div'), { className: 'mhead', textContent: `Artifacts, pages, and files in ${s.label}` }));
+  const box = m.appendChild(Object.assign(document.createElement('div'), { className: 'links' }));
+  await window.CorralLinks.fill(box, s.id, async (x) => {
+    const r = await api('/api/open', { method: 'POST', body: { space: s.id, path: x.href, app: 'system' } }).catch(() => ({ error: 'Could not reach Corral.' }));
+    toast(r.ok ? `Opened ${x.label} on the Mac.` : `${x.label} did not open: ${r.error}`);
+  });
+  const b = m.getBoundingClientRect();
+  m.style.left = `${Math.max(8, Math.min(b.left, innerWidth - m.offsetWidth - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(b.top, innerHeight - m.offsetHeight - 8))}px`;
+}
+
+// A click on a window's name opens that list in a menu under the name.
+function linksMenu(s, anchor) {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'catmenu';
+  document.body.append(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = `${r.left}px`;
+  m.style.top = `${r.bottom + 4}px`;
+  openMenu = m;
+  return linksPanel(m, s);
 }
 
 // A link clicked in a terminal: one Claude Code marks as a link (OSC 8, which tmux passes on because of
@@ -2266,7 +2300,7 @@ async function watchStatus() {
     paintUsage(w);
     paintQueue(w, s.queued || 0);
     if (s.exited) continue;
-    if (s.label !== w.info.label) { w.info.label = s.label; w.el.querySelector('.t').textContent = s.label; relayout = true; }
+    if (s.label !== w.info.label) { w.info.label = s.label; w.el.querySelector('.tn').textContent = s.label; relayout = true; }
     const key = s.prompt?.key || null;
     if (key !== (w.askKey || null)) {
       w.askKey = key;

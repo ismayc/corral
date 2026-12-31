@@ -190,6 +190,17 @@
   .histmenu .hbtns button:disabled { opacity:.4; cursor:not-allowed; }
   .histmenu .hsave { color:var(--muted); font-size:12px; padding:1px 4px; }
   .histmenu .hsave:hover { color:var(--text); }
+  /* A window's name opens a menu of its space's Artifacts, Tailnet pages, and files (public/spacelinks.js). */
+  .title .tn.haslinks { cursor:pointer; }
+  .title .tn.haslinks:hover { text-decoration:underline; }
+  .linksmenu .links { padding:2px 9px 6px; font-size:13px; }
+  .linksmenu h3 { font:600 12px var(--brand); margin:8px 0 2px; color:var(--muted); }
+  .linksmenu ul { list-style:none; margin:0; padding:0; }
+  .linksmenu li { display:flex; align-items:baseline; gap:10px; padding:3px 0; overflow-wrap:anywhere; }
+  .linksmenu li a { color:var(--text); }
+  .linksmenu .when { color:var(--muted); font-size:11px; white-space:nowrap; margin-left:auto; }
+  .linksmenu .links button { white-space:nowrap; flex:none; border-color:var(--rail); padding:1px 8px; }
+  .linksmenu .note { margin:4px 0; color:var(--muted); font-size:12px; }
   .promptmenu .prow { display:flex; flex-direction:column; gap:2px; padding:6px 9px; border-top:1px solid var(--rail); }
   .promptmenu .pwhen { color:var(--muted); font-size:11px; }
   .promptmenu .ptext { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12.5px; user-select:text; }
@@ -401,6 +412,7 @@
 <script src="/limits.js"></script>
 <script src="/jobs.js"></script>
 <script src="/tools.js"></script>
+<script src="/spacelinks.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

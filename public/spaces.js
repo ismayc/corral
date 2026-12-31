@@ -123,64 +123,18 @@
     return li;
   }
 
-  // "c-office-mac-mini-m2.tail0e51a2.ts.net:8463/results" as "c-office-mac-mini-m2 :8463/results".
-  const tailnetName = (href) => {
-    const u = new URL(href);
-    return `${u.hostname.split('.')[0]} ${u.port ? `:${u.port}` : ''}${u.pathname === '/' ? '' : u.pathname}${u.search}`.replace(/ $/, '');
-  };
-  // Artifacts first: they are what a window's menu link is for, and a space can have many Tailnet pages.
-  const KINDS = [['artifact', 'Artifacts'], ['tailnet', 'Tailnet pages'], ['file', 'Files Claude made']];
-
-  // The menu under a space's name: the Tailnet pages, Artifacts, and files its conversations produced. It is
-  // read when first opened, and kept for the next open.
+  // The menu under a space's name: the Artifacts, Tailnet pages, and files its conversations produced
+  // (public/spacelinks.js). It is read when first opened, and kept for the next open.
   async function toggleLinks(r, name, panel) {
     const open = panel.hidden;
     panel.hidden = !open;
     name.setAttribute('aria-expanded', String(open));
     if (!open || panel.dataset.loaded) return;
     panel.dataset.loaded = '1';
-    panel.replaceChildren(el('p', 'note', 'Looking through this project\'s conversations…'));
-    let items;
-    try {
-      const res = await fetch(`/api/space-use/links?space=${encodeURIComponent(r.id)}`);
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-      items = j.items;
-    } catch (e) {
-      delete panel.dataset.loaded;
-      panel.replaceChildren(el('p', 'note', `The links could not be read (${e.message}).`));
-      return;
-    }
-    if (!items.length) {
-      panel.replaceChildren(el('p', 'note', 'No Tailnet pages, Artifacts, or files in this project\'s conversations.'));
-      return;
-    }
-    const parts = [];
-    for (const [kind, title] of KINDS) {
-      const mine = items.filter((x) => x.kind === kind);
-      if (!mine.length) continue;
-      const ul = el('ul');
-      for (const x of mine) {
-        const li = el('li');
-        if (kind === 'file') {
-          li.append(el('span', 'file', x.label));
-          li.append(button('Open on Mac', async () => {
-            try { await post('/api/open', { space: r.id, path: x.href, app: 'system' }); say(`Opened ${x.label} on the Mac.`); } catch (e) { say(`${x.label} did not open: ${e.message}.`); }
-          }));
-        } else {
-          const a = el('a', '', x.label || (kind === 'tailnet' ? tailnetName(x.href) : `Artifact ${x.href.split('/').pop()}`));
-          a.href = x.href;
-          a.target = '_blank';
-          a.rel = 'noopener';
-          li.append(a);
-        }
-        if (x.at) li.append(el('span', 'when', short(x.at)));
-        ul.append(li);
-      }
-      parts.push(el('h3', '', title), ul);
-    }
-    parts.push(el('p', 'note', 'From the conversations Claude Code still keeps (30 days), and what this page found before.'));
-    panel.replaceChildren(...parts);
+    const ok = await window.CorralLinks.fill(panel, r.id, async (x) => {
+      try { await post('/api/open', { space: r.id, path: x.href, app: 'system' }); say(`Opened ${x.label} on the Mac.`); } catch (e) { say(`${x.label} did not open: ${e.message}.`); }
+    });
+    if (!ok) delete panel.dataset.loaded;
   }
 
   // The "Close N selected" button of a group: shown when any of its rows is ticked.
