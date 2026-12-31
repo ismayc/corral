@@ -15,8 +15,11 @@ const path = require('path');
 const os = require('os');
 // Called through the module object (cp.execFile, not a destructured execFile) so tests can stand in for it.
 const cp = require('child_process');
+require('./lib/node-version').assertNode(process.versions.node); // before node-pty, which needs Node 24
 const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
+const { BoundedMap } = require('./lib/bounded-map');
+const logcap = require('./lib/logcap');
 const usage = require('./lib/usage');
 const limits = require('./lib/limits');
 const weeklyLib = require('./lib/weekly');
@@ -771,7 +774,7 @@ async function wrapCheck(cwd) {
   if (!lines.some((l) => l.startsWith('# branch.upstream ')) || !ahead || Number(ahead[1]) > 0) return null;
   return { repo: true, dirty: lines.filter((l) => !l.startsWith('#')).length };
 }
-const wrapCache = new Map();
+const wrapCache = new BoundedMap(200); // folder -> wrap-up check
 function wrapState(cwd) {
   if (!cwd) return null;
   const hit = wrapCache.get(cwd);
@@ -1002,7 +1005,7 @@ function transcriptFile(c) {
 // 'compacted' when Claude Code compacted it on its own (a compact_boundary line with trigger "auto", in the
 // same transcript), else null. Typing anything after either moves the window back. Cached by the file's size
 // and time, since the pages ask every few seconds.
-const restCache = new Map();
+const restCache = new BoundedMap(200); // transcript file -> resting state
 function restState(c) {
   try {
     const file = transcriptFile(c);
@@ -1054,7 +1057,7 @@ function promptLine(state, line, found) {
 // working Claude adds megabytes of tool output. lastSent gives it with when you sent it, as { text, at } (at in
 // ms since 1970, or null when the transcript line has no time).
 const PROMPT_TAIL = 8 * 1024 * 1024;
-const promptCache = new Map();
+const promptCache = new BoundedMap(200); // transcript file -> last prompt sent
 const lastPrompt = (c) => lastSent(c)?.text ?? null;
 function lastSent(c) {
   try {
@@ -1117,7 +1120,7 @@ function tailLines(file, max) {
 // ETA_LATE past and was said within ETA_FRESH, else null. Read again only when the transcript grows.
 const ETA_LATE = 2 * 3600 * 1000;
 const ETA_FRESH = 12 * 3600 * 1000;
-const etaCache = new Map(); // transcript file -> {size, end}
+const etaCache = new BoundedMap(200); // transcript file -> {size, end}
 function windowEta(c, now = Date.now()) {
   try {
     const file = transcriptFile(c);
@@ -1175,7 +1178,7 @@ function replyText(file, final = false) {
 
 // A short summary of the last reply (lib/summary.js) for the card of a window whose Claude has finished.
 // Cached by the transcript's size and time, since the pages ask every few seconds.
-const summaryCache = new Map();
+const summaryCache = new BoundedMap(200); // transcript file -> reply summary
 function replySummary(c) {
   try {
     const file = transcriptFile(c);
@@ -2679,7 +2682,7 @@ function runAutoGo(live) {
 // Claude is idle with nothing typed. The stop is read from the transcript's tail (the file from claudeAsks'
 // cache), again only when the file grew. Alerts switch: "Continue after a plan limit resets" (pref resume).
 const limitGo = limitGoLib.createLimitGo();
-const stopCache = new Map(); // transcript file -> {size, stop}
+const stopCache = new BoundedMap(200); // transcript file -> {size, stop}
 function limitStopOf(file) {
   try {
     const { size } = fs.statSync(file);
@@ -3319,7 +3322,7 @@ function markdownFiles(root, listMax = MD_LIST_MAX, walkMax = MD_WALK_MAX) {
 // Folders come from the files' paths and end in "/". Kept PATHS_TTL per folder, as each keystroke asks.
 const PATHS_MAX = 20000;
 const PATHS_TTL = 30 * 1000;
-const pathCache = new Map();
+const pathCache = new BoundedMap(50); // folder -> its file list (up to PATHS_MAX names each)
 async function pathList(cwd, now = Date.now()) {
   const hit = pathCache.get(cwd);
   if (hit && now - hit.at < PATHS_TTL) return hit.list;
@@ -4056,6 +4059,11 @@ function shutdown() {
 
 // Everything that touches tmux, the network, or the data folder at startup. Loading this file (as the tests
 // do) runs none of it; `node server.js` does. Tests pass a port of 0 to listen anywhere.
+// Keeps ~/.local/share/corral/server.log, where the launcher sends this process's output, under its limit.
+function capServerLog() {
+  if (logcap.capLog(path.join(DATA_DIR, 'server.log')) === 'capped') console.log(`server.log passed ${logcap.LOG_MAX_BYTES} bytes; the earlier lines are in server.log.1`);
+}
+
 function start(port = PORT) {
   scrubTmuxEnv();
   adoptSessions();
@@ -4080,6 +4088,8 @@ function start(port = PORT) {
   setInterval(reopenDue, 60000).unref();
   checkBattery();
   setInterval(checkBattery, 60000).unref();
+  capServerLog();
+  setInterval(capServerLog, 3600000).unref(); // server.log stays under 5 MB (lib/logcap.js)
   setTimeout(checkJobs, 30000).unref(); // the first look only records which jobs fail already
   setInterval(checkJobs, 600000).unref();
   server.listen(port, HOST, () => console.log(`Corral listening on http://${HOST}:${server.address().port} (${TMUX ? 'tmux ' + TMUX_SOCKET : 'no tmux, plain shells'})`));
@@ -4089,7 +4099,7 @@ function start(port = PORT) {
 }
 
 module.exports = {
-  start, shutdown, server, wss, sessions, ledger, openWith, lastSeen,
+  start, shutdown, capServerLog, server, wss, sessions, ledger, openWith, lastSeen,
   // Module state the tests read and set.
   state: {
     get tailnet() { return tailnet; }, set tailnet(v) { tailnet = v; },
@@ -4108,7 +4118,7 @@ module.exports = {
     get battery() { return battery; },
     set hooksOn(v) { hooksOn = v; },
     get liveRows() { return liveRows; }, set liveRows(v) { liveRows = v; },
-    wrapSeen, turnHeld, questionSeen, actCodes,
+    wrapSeen, turnHeld, questionSeen, actCodes, watchers,
     get wrapPrimed() { return wrapPrimed; },
     set rootCache(v) { rootCache = v; },
   },

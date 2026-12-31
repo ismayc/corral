@@ -13,6 +13,27 @@ in `package.json`.
   a shell ("fork failed: Device not configured"). Corral now uses node-pty
   1.2.0-beta.19, which closes them, and so needs Node 24 or later.
 
+- **A warning before the terminals run out** (December 30, 2026). The health
+  check (`scripts/install-health.sh`) now also counts the ptys in use on the
+  whole Mac. It warns once at 75% of the limit and once at 90%, and names the
+  programs that hold the most, so a leak like the one above shows days before
+  anything fails. A new test starts and ends 40 real processes through
+  node-pty and fails if any pty stays open (it fails on node-pty 1.1.0). On a
+  Node older than 24, the server now stops at start with a message that says
+  so, and `npm ci` refuses to install.
+
+- **Tests for other slow pile-ups** (December 30, 2026). New tests open and
+  close 300 Mac-page sockets, 300 phone attaches, and 100 windows, and check
+  that no client, tmux client, process, file descriptor, or watch entry stays
+  behind. Seven server caches keyed by transcript file or folder had no size
+  limit and kept an entry for every conversation and project they ever read.
+  They now keep at most 200 entries (50 for folder file lists). A test also
+  requires every long-lived Map and Set in the server to have a size limit
+  or a stated rule that empties it, so a new one cannot grow unseen.
+  `server.log`, which nothing trimmed before, now stays under 5 MB: past
+  that, the server moves its lines to `server.log.1` and starts the file
+  again.
+
 - **A guessed group for a new space** (December 27, 2026). When a new herdr
   space lands in Uncategorized, the Mac page now asks "put it in
   <group>?" and says why: its parent folder is in that group, or its name

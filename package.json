@@ -8,6 +8,9 @@
     "type": "git",
     "url": "https://github.com/ismayc/corral.git"
   },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "npm run test:js && npm run test:py",

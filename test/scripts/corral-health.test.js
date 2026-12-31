@@ -16,7 +16,8 @@ test('config reads the environment, with defaults', () => {
   assert.equal(c.url, 'http://127.0.0.1:8777/api/health');
   assert.equal(c.data, path.join(os.homedir(), '.local', 'share', 'corral'));
   assert.equal(c.state, path.join(c.data, 'health.json'));
-  assert.deepEqual(health.config({ CORRAL_HEALTH_URL: 'http://x', CORRAL_DATA_DIR: '/d' }), { url: 'http://x', data: '/d', state: '/d/health.json' });
+  assert.equal(c.dev, '/dev');
+  assert.deepEqual(health.config({ CORRAL_HEALTH_URL: 'http://x', CORRAL_DATA_DIR: '/d', CORRAL_DEV_DIR: '/v' }), { url: 'http://x', data: '/d', state: '/d/health.json', dev: '/v' });
 });
 
 test('decide waits for two failures, tells once, and tells again when Corral is back', () => {
@@ -114,12 +115,12 @@ test('run as a program, it makes one check and keeps its state (one failure send
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-health-'));
   const cp = require('child_process');
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, '../../scripts/corral-health.js')], {
-    encoding: 'utf8', env: { ...process.env, CORRAL_HEALTH_URL: 'http://127.0.0.1:1/api/health', CORRAL_DATA_DIR: data },
+    encoding: 'utf8', env: { ...process.env, CORRAL_HEALTH_URL: 'http://127.0.0.1:1/api/health', CORRAL_DATA_DIR: data, CORRAL_DEV_DIR: data },
   });
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
   // Corral never answered, so nothing counts as an outage yet.
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'health.json'), 'utf8')), { fails: 0, since: null, alerted: false, lastOk: 0 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'health.json'), 'utf8')), { fails: 0, since: null, alerted: false, lastOk: 0, pty: { level: -1 } });
 });
 
 test('main keeps its state between runs and logs a notice it sent', async () => {
@@ -130,17 +131,95 @@ test('main keeps its state between runs and logs a notice it sent', async () => 
   // sysctl answers nothing useful here (boot time 0), and osascript does nothing.
   const exec = mock.method(cp, 'execFileSync', () => '');
   try {
-    assert.deepEqual(await health.main({ CORRAL_HEALTH_URL: up.url, CORRAL_DATA_DIR: data }, T0 - 1000), { ok: true, sent: null });
-    const env = { CORRAL_HEALTH_URL: 'http://127.0.0.1:1/api/health', CORRAL_DATA_DIR: data };
+    assert.deepEqual(await health.main({ CORRAL_HEALTH_URL: up.url, CORRAL_DATA_DIR: data, CORRAL_DEV_DIR: data }, T0 - 1000), { ok: true, sent: null });
+    const env = { CORRAL_HEALTH_URL: 'http://127.0.0.1:1/api/health', CORRAL_DATA_DIR: data, CORRAL_DEV_DIR: data };
     assert.deepEqual(await health.main(env, T0), { ok: false, sent: null });
     const second = await health.main(env, T0 + 300000);
     assert.equal(second.sent.mac, 'ok');
     assert.equal(exec.mock.calls.filter((c) => c.arguments[0] === '/usr/bin/osascript').length, 1);
     assert.match(log.mock.calls[0].arguments[0], /Corral is not running: /);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'health.json'), 'utf8')), { fails: 2, since: T0, alerted: true, lastOk: T0 - 1000 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'health.json'), 'utf8')), { fails: 2, since: T0, alerted: true, lastOk: T0 - 1000, pty: { level: -1 } });
   } finally {
     exec.mock.restore();
     log.mock.restore();
     await up.close();
+  }
+});
+
+// A folder that looks like /dev with `n` open ptys (and other devices that must not count).
+function fakeDev(n) {
+  const dev = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-dev-'));
+  for (let i = 0; i < n; i++) fs.writeFileSync(path.join(dev, `ttys${String(i).padStart(3, '0')}`), '');
+  for (const f of ['ttys', 'ttysx1', 'tty', 'ptmx', 'ttyp0']) fs.writeFileSync(path.join(dev, f), '');
+  return dev;
+}
+
+test('ptyUse counts only ttys<N> devices, and 0 when the folder cannot be read', () => {
+  assert.equal(health.ptyUse(fakeDev(7)), 7);
+  assert.equal(health.ptyUse('/no/such/dir'), 0);
+  assert.ok(health.ptyUse() >= 0); // the real /dev, read only
+});
+
+test('ptyMax reads sysctl, and gives 511 when it cannot', () => {
+  assert.equal(health.ptyMax(() => '999\n'), 999);
+  assert.equal(health.ptyMax(() => 'odd'), 511);
+  assert.equal(health.ptyMax(() => { throw new Error('no sysctl'); }), 511);
+});
+
+test('ptyHolders adds up open ptys per program from lsof fields, top 3', () => {
+  const out = ['p1', 'cherdr', 'f13', 'f16', 'f19', 'p2', 'ctmux', 'f5', 'p3', 'cnode', 'f7', 'f8',
+    'p4', 'cnode', 'f9', 'p5', 'czsh', 'f1', 'x?', ''].join('\n');
+  const ran = [];
+  assert.equal(health.ptyHolders((...a) => { ran.push(a); return out; }), 'herdr 3, node 3, tmux 1');
+  assert.deepEqual(ran[0].slice(0, 2), ['/usr/sbin/lsof', ['-nP', '-Fcf', '/dev/ptmx']]);
+  // lsof exits 1 when some files cannot be read, but its stdout still holds the rest.
+  assert.equal(health.ptyHolders(() => { throw Object.assign(new Error('exit 1'), { stdout: 'p1\nctmux\nf3\n' }); }), 'tmux 1');
+  assert.equal(health.ptyHolders(() => { throw new Error('no lsof'); }), '');
+  assert.equal(health.ptyHolders(() => 'f3\n'), ''); // an f line with no process before it
+});
+
+test('decidePty warns once at 75%, once at 90%, and again only after use drops below 65%', () => {
+  const who = () => 'node 336, herdr 171';
+  let r = health.decidePty(undefined, 300, 511, who); // 59%
+  assert.deepEqual(r, { notice: null, state: { level: -1 } });
+  r = health.decidePty(r.state, 360, 511, who); // 70%: above the reset line, below the first step
+  assert.deepEqual(r, { notice: null, state: { level: -1 } });
+  r = health.decidePty(r.state, 384, 511, who); // 75%
+  assert.equal(r.notice.title, 'Terminals are running out');
+  assert.match(r.notice.body, /^384 of 511 terminals \(ptys\) on this Mac are in use \(75%\)\. Most held by: node 336, herdr 171\. At 511, new windows and Terminal fail with "fork failed: Device not configured"\./);
+  assert.deepEqual(r.state, { level: 0 });
+  r = health.decidePty(r.state, 400, 511, who);
+  assert.deepEqual(r, { notice: null, state: { level: 0 } });
+  r = health.decidePty(r.state, 340, 511, who); // 67%: still above the reset line, so no new warning later
+  assert.deepEqual(r.state, { level: 0 });
+  r = health.decidePty(r.state, 470, 511, () => ''); // 92%, and lsof named no one
+  assert.match(r.notice.body, /^470 of 511 terminals \(ptys\) on this Mac are in use \(92%\)\. At 511,/);
+  assert.deepEqual(r.state, { level: 1 });
+  assert.equal(health.decidePty(r.state, 511, 511, who).notice, null);
+  r = health.decidePty(r.state, 200, 511, who); // a restart freed them
+  assert.deepEqual(r, { notice: null, state: { level: -1 } });
+  assert.equal(health.decidePty(r.state, 384, 511).notice.title, 'Terminals are running out');
+});
+
+test('main warns about ptys even when Corral is down, and keeps the step it told', async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-health-'));
+  const dev = fakeDev(400);
+  const log = mock.method(console, 'log', () => {});
+  const cp = require('child_process');
+  const exec = mock.method(cp, 'execFileSync', (file) => (file === '/usr/sbin/sysctl' ? '511\n' : file === '/usr/sbin/lsof' ? 'p1\ncnode\nf3\n' : ''));
+  try {
+    const env = { CORRAL_HEALTH_URL: 'http://127.0.0.1:1/api/health', CORRAL_DATA_DIR: data, CORRAL_DEV_DIR: dev };
+    const first = await health.main(env, T0);
+    assert.equal(first.ok, false);
+    assert.equal(first.sent.mac, 'ok');
+    assert.match(log.mock.calls[0].arguments[0], /Terminals are running out: /);
+    const osa = exec.mock.calls.filter((c) => c.arguments[0] === '/usr/bin/osascript');
+    assert.equal(osa.length, 1);
+    assert.match(osa[0].arguments[1][1], /400 of 511 terminals .*Most held by: node 1/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'health.json'), 'utf8')).pty, { level: 0 });
+    assert.equal((await health.main(env, T0 + 300000)).sent, null); // told already; Corral never answered
+  } finally {
+    exec.mock.restore();
+    log.mock.restore();
   }
 });

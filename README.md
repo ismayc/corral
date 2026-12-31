@@ -447,7 +447,17 @@ that turned on notifications, and ntfy when it is on. One more says when
 Corral answers again. It runs on the Mac itself, not on another machine,
 because launchd does not run it while the Mac sleeps: a closed lid is never
 reported as an outage. A Mac that just started, with Corral not opened yet,
-is not one either. It keeps its state in `~/.local/share/corral/health.json`
+is not one either.
+
+Each run also counts the pseudo-terminals (ptys) in use on the whole Mac.
+macOS has a fixed number of them (`kern.tty.ptmx_max`, 511), and when they
+run out, no new window, Corral's or Terminal's, can start a shell ("fork
+failed: Device not configured"). The same notices go out once when use
+reaches 75% and once at 90%, and name the programs that hold the most. It
+warns again only after use drops below 65%. Each herdr space holds one pty
+for as long as it is open, so many open spaces also count toward the limit.
+
+It keeps its state in `~/.local/share/corral/health.json`
 and logs each notice to `~/.local/share/corral/health.log`. Remove it with
 `launchctl bootout gui/$(id -u)/com.github.ismayc.corral-health` and delete
 `~/Library/LaunchAgents/com.github.ismayc.corral-health.plist`.
@@ -845,7 +855,8 @@ about who can reach it:
   (the Corral Mac's network address, for Wake-on-LAN) and
   `~/.local/share/corral/watch.log`.
 - With `scripts/install-health.sh`: `~/.local/share/corral/health.json` (the
-  health check's count of failed checks and when Corral last answered) and
+  health check's count of failed checks, when Corral last answered, and the
+  pty warning step already sent) and
   `~/.local/share/corral/health.log`.
 - `~/.local/share/corral/quick-replies.json`: the phone page's quick replies,
   shared by every device. Each device also keeps a copy in its browser
@@ -854,6 +865,10 @@ about who can reach it:
   one JSON object per line: uncaught errors, failed requests by path and
   status, and each clipboard copy's result, never the text (owner-only
   permissions). At 5 MB the file moves to `client-log.jsonl.1`.
+- `~/.local/share/corral/server.log`: the server's output when the Dock
+  launcher starts it. The server checks it at start and every hour: past
+  5 MB, it copies the file to `server.log.1` (replacing the one before) and
+  empties it, so at most 10 MB stay on disk.
 - `~/.local/share/corral/uploads/`: photos sent from the phone (owner-only
   permissions). Corral deletes each one after 14 days.
 - Your browser's local storage: window layout, which windows are open or
