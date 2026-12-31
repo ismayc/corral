@@ -2312,6 +2312,7 @@ async function watchStatus() {
       relayout = true;
     }
     paintQuestion(w, s);
+    paintChoices(w, s);
     const now = s.claude?.status;
     const was = lastStatus.get(id);
     lastStatus.set(id, now);
@@ -2512,6 +2513,32 @@ function questionPanel(s, q) {
   panel.append(answers);
   if (q.multi && !q.hook && q.options.some((o) => o.free)) panel.append(make('div', 'hint', 'To add an answer of your own here, show the terminal and type it there.'));
   return panel;
+}
+
+// The Questions block that closes Claude's last reply (public/choices.js), as buttons over the foot of the
+// terminal, while Claude is idle with nothing else open. "Show the terminal" folds it to one line until the
+// next block. Drawn again only when the block changes, so picks stay.
+function paintChoices(w, s) {
+  // The server sends a block only while Claude is idle, so never with a prompt or question open.
+  const c = s.claude?.choices || null;
+  const key = c?.key || null;
+  if (key === (w.cKey || null)) return;
+  w.cKey = key;
+  w.el.querySelector('.cpanel')?.remove();
+  if (!c) return;
+  const panel = document.createElement('div');
+  panel.className = 'cpanel';
+  const head = document.createElement('div');
+  head.className = 'qhead';
+  const title = document.createElement('b');
+  title.textContent = 'Claude asks. Choose your answers:';
+  const fold = document.createElement('button');
+  fold.className = 'fold';
+  fold.textContent = 'Show the terminal';
+  fold.onclick = () => { fold.textContent = panel.classList.toggle('folded') ? 'Show the choices' : 'Show the terminal'; };
+  head.append(title, fold);
+  panel.append(head, window.CorralChoices.block(s.id, c, { toast, done: () => setTimeout(watchStatus, 600) }));
+  w.el.append(panel);
 }
 
 // Windows started somewhere else (the phone page, another browser) show up here in the bottom bar.

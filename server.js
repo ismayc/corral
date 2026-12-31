@@ -43,6 +43,7 @@ const renameLib = require('./lib/rename');
 const pauseLib = require('./lib/pause');
 const webpush = require('./lib/webpush');
 const { summarize } = require('./lib/summary');
+const choicesLib = require('./lib/choices');
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.CORRAL_PORT || process.env.WEBTERM_PORT || 8777);
@@ -753,6 +754,8 @@ function overview({ screens = true } = {}) {
         // A compact in progress: the session file says only "busy", so the step line on the screen tells.
         compacting: Boolean(screen) && claude.status === 'busy' && /^Compacting\b/.test(screenSpinner(screen)?.text || ''),
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
+        // The Questions block that closes the reply, as answers to tap (lib/choices.js).
+        choices: screens && claude.status === 'idle' && !rest ? replyChoices(claude) : null,
         eta: screens ? windowEta(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
@@ -1183,20 +1186,39 @@ function replyText(file, final = false) {
   return text.length > 6000 ? `…${text.slice(-6000)}` : text;
 }
 
-// A short summary of the last reply (lib/summary.js) for the card of a window whose Claude has finished.
-// Cached by the transcript's size and time, since the pages ask every few seconds.
-const summaryCache = new BoundedMap(200); // transcript file -> reply summary
-function replySummary(c) {
+// A short summary of the last reply (lib/summary.js) for the card of a window whose Claude has finished, and
+// the Questions block that closes it (lib/choices.js). Cached by the transcript's size and time, since the
+// pages ask every few seconds.
+const summaryCache = new BoundedMap(200); // transcript file -> reply summary and choices
+function replyRead(c) {
   try {
     const file = transcriptFile(c);
     if (!file) return null;
     const { size, mtimeMs } = fs.statSync(file);
     const hit = summaryCache.get(file);
-    if (hit?.size === size && hit.mtimeMs === mtimeMs) return hit.summary;
-    const summary = summarize(replyText(file, true));
-    summaryCache.set(file, { size, mtimeMs, summary });
-    return summary;
+    if (hit?.size === size && hit.mtimeMs === mtimeMs) return hit;
+    const text = replyText(file, true);
+    const read = { size, mtimeMs, summary: summarize(text), choices: choicesLib.parse(text) };
+    summaryCache.set(file, read);
+    return read;
   } catch { return null; }
+}
+const replySummary = (c) => replyRead(c)?.summary ?? null;
+const replyChoices = (c) => replyRead(c)?.choices ?? null;
+
+// Answers the Questions block that closes Claude's last reply: picks is { "1": "b", "2": "a" }, and Corral
+// types the code ("1b 2a") as your next message. key names the block the page showed; a reply that has moved
+// on since, a Claude that is not idle, or words already in the input box refuse it.
+function chooseAnswers(s, body) {
+  if (!body || typeof body.key !== 'string' || !body.picks || typeof body.picks !== 'object') return { status: 400, error: 'bad json' };
+  const c = settled(windowClaude(s));
+  if (c?.status !== 'idle') return { status: 409, error: 'Claude is not waiting for your reply in this window' };
+  const choices = replyChoices(c);
+  if (choices?.key !== body.key) return { status: 409, error: 'Claude has asked something else since. Look again before answering.' };
+  const code = choicesLib.answerCode(choices, body.picks);
+  if (!code) return { status: 400, error: 'Pick one answer for each question.' };
+  if (s.tmux && queueLib.inputDraft(screenLines(s.id, true)) !== '') return { status: 409, error: 'Something is typed in the input box, or the box is not on the screen. Send or clear it first.' };
+  return { ...typePrompt(s, code), text: code };
 }
 
 // What you typed, as it should read in the conversation: a slash command as "/name args", and nothing
@@ -3859,7 +3881,7 @@ const server = http.createServer(async (req, res) => {
     if (!s || !s.tmux || s.exited) return send(res, 404, { error: 'no such window' });
     try { return send(res, 200, windowHistory(s.id), 'text/plain; charset=utf-8'); } catch { return send(res, 500, { error: 'could not read the window' }); }
   }
-  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|paths|fork|markdown|queue|park)$/);
+  const act = url.pathname.match(/^\/api\/sessions\/([\w-]+)\/(prompt|answer|changes|upload|key|rename|mute|last|conversation|sent-file|screen|tool|agents|model|prompts|commands|paths|fork|markdown|queue|park|choose)$/);
   if (act) {
     const s = sessions.get(act[1]);
     if (!s || s.exited) return send(res, 404, { error: 'no such window' });
@@ -3880,6 +3902,11 @@ const server = http.createServer(async (req, res) => {
       // Each answer is logged (the choice's number, not any words typed), so a report of a question that would
       // not take an answer can be checked: on December 8, 2026 nothing showed what had been tried.
       console.log(`answer ${s.label}: ${body.question ? 'question' : 'prompt'} ${body.choice.slice(0, 8)} from ${access.remote ? 'another device' : 'this Mac'}: ${status}${r.error ? ` ${r.error}` : ''}${r.submitted ? ' (sent by the hook)' : ''}`);
+      return send(res, status, r);
+    }
+    if (act[2] === 'choose' && req.method === 'POST') {
+      const { status, ...r } = chooseAnswers(s, await readJson(req));
+      console.log(`choose ${s.label}: ${r.text || '-'} from ${access.remote ? 'another device' : 'this Mac'}: ${status}${r.error ? ` ${r.error}` : ''}`);
       return send(res, status, r);
     }
     if (act[2] === 'key' && req.method === 'POST') {
@@ -4201,7 +4228,7 @@ module.exports = {
   attachPty, register, createSession, adoptSessions, publicSession, skippedRoot, saveLedger, migrateLegacyData,
   loadLedger, seedFromSnapshots, updateLedger, ledgerView, cleanCategories, loadCategories, saveCategories,
   writeJson, readJsonFile, claudeUnder, processChildren, openWindows, overview, withKey, screenLines, screenMode, screenStatus, screenSpinner,
-  sendCardKey, windowEta, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, lastSent, typedText, conversation, windowHistory, rejoin,
+  sendCardKey, windowEta, renameWindow, transcriptFile, restState, isWrapUp, wrapCheck, wrapState, lastPrompt, windowUsage, conversationItems, screenAgents, stopAgent, modelOf, setModel, toolDetail, toolWhat, screenOutput, shotImage, keepShot, shotCache, pastConversations, exportConversation, resumeConversation, searchConversations, resumeFound, closeUntil, reopenUntil, openUntil, reopenDue, pausedSpaces, windowAges, parkWindow, promptList, tailLines, lastReply, replySummary, replyChoices, chooseAnswers, lastSent, typedText, conversation, windowHistory, rejoin,
   permissionPrompt, readPlan, promptKey, windowClaude, answerPrompt, questionPrompt, questionKey, answerQuestion, hookAsks, claudeStatusOf, windowQuestion, windowPrompt, frontMatter, slashCommands, pathList, walkFiles, matchPaths, pathCache, git, windowChanges, numstat, newFileLines, countChanges, forkWindow, forkCopy, saveUpload, loadPush, savePush,
   vapidHeader, encryptPush, sendPush, pushAll, macIdleSeconds, keepAwake, watchWindows, runLimitGo, wrapCloses, closeWrapped, deliver, useAct, widgetActs, questionNotice, claudeAsks, earlyWarnings, checkBattery, checkJobs, clearBatteryMarks, installHooks, runQueue, runAutoGo, pruneUploads,
   locateFile, cleanSubscription, saveBackup, saveBackupSoon, prepareRestore, resumableId, restoreList, restoreWindows, autoRestore,

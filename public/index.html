@@ -300,6 +300,23 @@
   .win .qpanel .label { display:block; }
   .win .qpanel .detail { display:block; margin-top:2px; font-size:12px; color:var(--muted); }
   .win .qpanel button.allow .detail { color:inherit; opacity:.85; }
+  /* The Questions block that closes Claude's last reply, as buttons over the foot of the terminal (app.js paintChoices). */
+  .win .cpanel { position:absolute; left:0; right:0; bottom:0; z-index:3; max-height:60%; overflow:auto; padding:6px 10px 8px;
+                 background:var(--panel); border-top:1px solid var(--idle); font-size:12.5px; }
+  .win .cpanel.folded > :not(.qhead) { display:none; }
+  .win .cpanel .qhead { display:flex; align-items:center; gap:8px; }
+  .win .cpanel .qhead b { flex:1; color:var(--ask-text); }
+  .win .cpanel .qhead button { padding:1px 8px; font-size:11.5px; }
+  .win .choices { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+  .win .choices .cqt { font-size:13px; margin-bottom:4px; }
+  .win .choices .copts { display:flex; flex-direction:column; gap:4px; }
+  .win .choices .copt { display:flex; gap:8px; align-items:baseline; text-align:left; padding:4px 10px; }
+  .win .choices .copt[aria-pressed=true] { border-color:var(--idle); box-shadow:inset 0 0 0 1px var(--idle); }
+  .win .choices .ck { flex:none; font-weight:700; color:var(--muted); }
+  .win .choices .ctext { flex:1; min-width:0; }
+  .win .choices .crec { flex:none; font-size:11px; color:var(--idle); }
+  .win .choices .csend { align-self:flex-start; padding:4px 12px; background:var(--fence); border-color:var(--fence); color:#fff; }
+  .win .choices button:disabled { opacity:.5; }
   .win .qpanel .preview { margin:5px 0 0; padding:5px; font-size:11px; line-height:1.3; white-space:pre; overflow-x:auto; border-radius:5px; background:rgba(127,127,127,.12); }
   .win .qpanel .mine { display:flex; gap:6px; }
   .win .qpanel .mine input { flex:1; min-width:0; }
@@ -413,6 +430,7 @@
 <script src="/jobs.js"></script>
 <script src="/tools.js"></script>
 <script src="/spacelinks.js"></script>
+<script src="/choices.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

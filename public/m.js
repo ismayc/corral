@@ -284,7 +284,10 @@ function renderAskbar(w) {
   // "worker request"); Chat gives each a notice, so it never shows nothing while Claude waits.
   const unread = !w?.prompt && !w?.question && w?.claude?.status === 'waiting' ? w.claude.waitingFor || 'other' : '';
   const trust = !w?.prompt && !w?.question && !unread && current?.trust;
-  const key = w?.prompt || w?.question ? JSON.stringify([w.prompt || w.question, chat]) : unread ? `unread:${unread}` : trust ? 'trust' : '';
+  // A Questions block that closes Claude's last reply (public/choices.js): the Mac sends one only while Claude
+  // is idle, so never with a prompt, a question, or an unread wait.
+  const choices = trust ? null : w?.claude?.choices;
+  const key = w?.prompt || w?.question ? JSON.stringify([w.prompt || w.question, chat]) : unread ? `unread:${unread}` : trust ? 'trust' : choices ? `choices:${choices.key}` : '';
   if (key === askShown) return;
   askShown = key;
   bar.hidden = !key;
@@ -300,6 +303,8 @@ function renderAskbar(w) {
     bar.replaceChildren(h('div', { class: 'head' }, 'Claude Code asks whether to trust this folder.'),
       h('div', { class: 'ask' }, h('div', { class: 'answers' },
         h('button', { class: 'primary', onclick: (e) => answerTrust(e.currentTarget) }, 'Yes, I trust this folder'))));
+  } else if (choices) {
+    bar.replaceChildren(h('div', { class: 'head' }, 'Claude asks. Tap your answers:'), choicesBlock(w));
   }
   requestAnimationFrame(() => current?.fit.fit());
 }
@@ -623,10 +628,19 @@ function sentLine(w) {
 // A tap on it opens the whole reply; a link in it opens as any link does.
 function summaryBlock(w) {
   const s = w.claude?.summary;
-  if (!s) return null;
-  const text = [s.done, s.next ? `**${s.next.label}:**\n${s.next.items.map((i) => `- ${i}`).join('\n')}` : null].filter(Boolean).join('\n\n');
+  // The questions of a closing Questions block come as buttons (choicesBlock), so the summary leaves them out.
+  const next = w.claude?.choices ? null : s?.next;
+  if (!s?.done && !next) return null;
+  const text = [s.done, next ? `**${next.label}:**\n${next.items.map((i) => `- ${i}`).join('\n')}` : null].filter(Boolean).join('\n\n');
   return h('div', { class: 'summary md', 'aria-label': `Summary of the last reply in ${w.label}`,
     onclick: (e) => { e.stopPropagation(); if (!e.target.closest('a')) showLastReply(w); } }, markdown(text));
+}
+
+// The Questions block that closes Claude's last reply, as buttons to tap (public/choices.js). The Mac sends it
+// only while Claude is idle, so never with a prompt or question open.
+function choicesBlock(w) {
+  const c = w.claude?.choices;
+  return c ? window.CorralChoices.block(w.id, c, { toast, done: () => setTimeout(refresh, 400) }) : null;
 }
 
 // Press and hold a Claude card to hide its "Last sent" line and summary, and again to show them. The choice is
@@ -754,7 +768,8 @@ function renderList() {
       h('div', { class: 'where' }, `${home(w.cwd)}${w.activity ? ` · ${ago(w.activity)}` : ''}`),
       isBrief(w) ? null : sentLine(w),
       tags.length ? h('div', { class: 'tags' }, ...tags) : null,
-      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : w.claude?.notes?.ask ? hookAskBlock(w) : isBrief(w) ? null : summaryBlock(w)));
+      w.prompt ? askBlock(w) : w.question ? questionBlock(w, { typing: false }) : w.claude?.notes?.ask ? hookAskBlock(w) : isBrief(w) ? null : summaryBlock(w),
+      choicesBlock(w)));
   }
   const spacer = h('div', { 'aria-hidden': 'true' });
   const keep = list.scrollTop; // the list redraws every few seconds; stay where the reader is

@@ -5,6 +5,16 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **Tap the answers to a Questions block** (December 31, 2026). When
+  Claude's last reply ends with a **Questions** block (numbered questions
+  with lettered options, answered with a code such as "1b 2a"), Corral
+  shows each option as a button: on the phone card, in the bar under a
+  window, and in a panel over the foot of a Mac window. With one question
+  a tap sends its code. With several, a tap picks an answer (the
+  recommended ones start picked) and **Send 1b 2a** types the code. Corral
+  refuses the send if Claude has moved on or something is typed in the
+  input box.
+
 - **"‹ Corral" stays at the top of the spaces page** (December 30, 2026).
   On `/spaces`, the link back sits in a bar at the top left that stays in
   place while the page scrolls, with the section bar under it. It shows on
