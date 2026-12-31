@@ -96,6 +96,18 @@ test('a turn that ended with a background shell still running counts as idle, so
   assert.deepEqual(row.choices, parse(BLOCK));
 });
 
+test('an auto-compaction after the reply keeps its choices, and /clear drops them', () => {
+  const { c, id } = idle();
+  const boundary = { type: 'system', subtype: 'compact_boundary', compactMetadata: { trigger: 'auto' } };
+  const summary = { ...user('This session is being continued from a previous conversation.'), isCompactSummary: true };
+  c.transcript(id, [user('go'), reply(BLOCK), boundary, summary]);
+  const row = c.srv.overview()[0].claude;
+  assert.equal(row.compacted, true);
+  assert.deepEqual(row.choices, parse(BLOCK));
+  c.transcript(id, [user('go'), reply(BLOCK), user('/clear')]);
+  assert.equal(c.srv.overview()[0].claude.choices, null);
+});
+
 test('chooseAnswers types the code into an idle Claude that still asks the same block', () => {
   const { c, s, id } = idle();
   const key = parse(BLOCK).key;

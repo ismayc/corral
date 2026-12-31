@@ -759,7 +759,7 @@ function overview({ screens = true } = {}) {
         compacting: Boolean(screen) && claude.status === 'busy' && /^Compacting\b/.test(screenSpinner(screen)?.text || ''),
         summary: screens && claude.status === 'idle' && !rest ? replySummary(claude) : null,
         // The Questions block that closes the reply, as answers to tap (lib/choices.js).
-        choices: screens && claude.status === 'idle' && !rest ? replyChoices(claude) : null,
+        choices: screens && claude.status === 'idle' && rest !== 'cleared' ? replyChoices(claude) : null,
         eta: screens ? windowEta(claude) : null,
         // Why the last turn ended, and what an open permission prompt asks, from Corral's hooks (lib/hooks.js).
         notes: screens ? hooksLib.view(hookLog.latest(claude.sessionId), { status: claude.status, waitingFor: claude.waitingFor, lastPromptAt: sent?.at }) : null,
@@ -1171,7 +1171,9 @@ function replyText(file, final = false) {
   for (let i = lines.length - 1; i >= 0; i--) {
     let d;
     try { d = JSON.parse(lines[i]); } catch { continue; }
-    if (d.isSidechain) continue;
+    // A compaction's summary is not a message you sent: Claude Code can compact an idle conversation, and the
+    // reply before it is still the last one (December 31, 2026, a Questions block lost its buttons that way).
+    if (d.isSidechain || d.isCompactSummary) continue;
     const content = d.message?.content;
     if (d.type === 'user') {
       const typed = typeof content === 'string' || (Array.isArray(content) && content.some((x) => x?.type === 'text'));

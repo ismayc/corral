@@ -21,6 +21,11 @@ in `package.json`.
   answers, summary, "your turn" notice, or state color until the job
   ended. It now counts as idle.
 
+- **Tap answers stay after an auto-compaction** (December 31, 2026). Claude
+  Code can compact a conversation while it waits for you. Corral then read
+  the compaction's summary as your message and dropped the buttons. It now
+  skips the summary, so the buttons stay until you answer.
+
 - **The phone says when new page code is waiting** (December 31, 2026).
   The phone page reloads itself only on the window list. While a window
   is open, a bar at its top now says "New version of Corral. Tap to
