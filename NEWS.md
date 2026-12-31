@@ -3,7 +3,16 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.16.1 (December 31, 2026)
+
+- **A very long conversation no longer crashes Corral** (December 31, 2026).
+  The token and cost figures read a window's whole transcript at once the
+  first time. A 1.2 GB transcript was too long to read that way, the read
+  failed without keeping its place, and every page's request every few
+  seconds tried again until the server ran out of memory (about 70 minutes).
+  Each look now reads at most 64 MB and carries on from there, so a long
+  transcript is counted over a minute or so, and a single line longer than
+  that is skipped.
 
 - **Tap an answer when auto mode blocks a call** (December 31, 2026). When a
   turn ends with a call that auto mode blocked, Claude Code asks over the
@@ -84,15 +93,6 @@ in `package.json`.
   and Artifacts its conversations named, and the files Claude wrote for
   review there, with Open on Mac. The page keeps them after Claude Code
   deletes the transcripts (30 days).
-
-- **A very long conversation no longer crashes Corral** (December 31, 2026).
-  The token and cost figures read a window's whole transcript at once the
-  first time. A 1.2 GB transcript was too long to read that way, the read
-  failed without keeping its place, and every page's request every few
-  seconds tried again until the server ran out of memory (about 70 minutes).
-  Each look now reads at most 64 MB and carries on from there, so a long
-  transcript is counted over a minute or so, and a single line longer than
-  that is skipped.
 
 - **Corral no longer uses up the Mac's terminals** (December 30, 2026).
   node-pty 1.1.0 left two pseudo-terminals open in the server each time it
