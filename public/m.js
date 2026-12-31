@@ -1081,7 +1081,9 @@ function backHome() {
 // Corral's page files the phone ran the old code (December 3, 2026). The page records GET /api/version when
 // it loads and asks again each time it comes into view. When the answer changed, it reloads, but only on the
 // list with no sheet open and nothing typed, so a reload loses nothing; else it waits for that moment
-// (backHome). Each reload goes to the client log on the next load.
+// (backHome). Each reload goes to the client log on the next load. While a window is open, a bar in it says new
+// code is waiting, and a tap on it reloads into the same window (Chester's choice, December 31, 2026: he tested
+// a new phone feature inside a window and the page there still ran the old code).
 let pageVersion = null;
 let pageStale = false;
 async function checkVersion() {
@@ -1089,15 +1091,22 @@ async function checkVersion() {
   try { v = (await (await fetch('/api/version')).json()).version; } catch { return; }
   if (!v) return;
   if (pageVersion === null) pageVersion = v;
-  else if (v !== pageVersion) { pageStale = v; reloadIfStale(); }
+  else if (v !== pageVersion) { pageStale = v; $('#newver').hidden = false; reloadIfStale(); }
 }
 function reloadIfStale() {
   if (!pageStale || current || $('#home').hidden || [...document.querySelectorAll('.sheet')].some((s) => !s.hidden)) return;
   if ($('#msg').value || $('#q').value || document.activeElement.matches('input, textarea')) return;
+  reloadNow('/m');
+}
+function reloadNow(to) {
   sessionStorage.setItem('corral.m.reloaded', JSON.stringify({ from: pageVersion, to: pageStale }));
   pageStale = false;
-  location.reload();
+  location.replace(to);
 }
+$('#newver').onclick = () => {
+  if ($('#msg').value.trim()) return toast('Send or clear your message first, then tap to reload.');
+  reloadNow(`/m?w=${encodeURIComponent(current.info.id)}`); // the bar is in the window view, so a window is open
+};
 const reloaded = JSON.parse(sessionStorage.getItem('corral.m.reloaded')); // only this page writes it
 sessionStorage.removeItem('corral.m.reloaded');
 if (reloaded) clientLog('reloaded', reloaded);

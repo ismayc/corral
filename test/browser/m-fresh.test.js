@@ -54,6 +54,23 @@ test('a reload waits while a window, a sheet, or typed text is open, and comes o
   assert.equal(q.reloaded(), null);
 });
 
+test('in a window a bar says new code is waiting, and a tap reloads unless a message is typed', async () => {
+  const p = await page();
+  p.card('a').click();
+  await settle();
+  assert.equal(p.$('#newver').hidden, true);
+  await p.update();
+  assert.equal(p.$('#newver').hidden, false);
+  assert.equal(p.reloaded(), null, 'no reload by itself in a window');
+  p.$('#msg').value = 'half a thought';
+  p.$('#newver').click();
+  assert.equal(p.toast(), 'Send or clear your message first, then tap to reload.');
+  assert.equal(p.reloaded(), null);
+  p.$('#msg').value = '';
+  p.$('#newver').click();
+  assert.deepEqual(p.reloaded(), { from: 'v1', to: 'v2' });
+});
+
 test('a failed version check changes nothing, and the next load logs the reload', async () => {
   const sent = [];
   const p = await page({

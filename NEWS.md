@@ -15,6 +15,11 @@ in `package.json`.
   refuses the send if Claude has moved on or something is typed in the
   input box.
 
+- **The phone says when new page code is waiting** (December 31, 2026).
+  The phone page reloads itself only on the window list. While a window
+  is open, a bar at its top now says "New version of Corral. Tap to
+  reload." A tap reloads into the same window, unless a message is typed.
+
 - **"‹ Corral" stays at the top of the spaces page** (December 30, 2026).
   On `/spaces`, the link back sits in a bar at the top left that stays in
   place while the page scrolls, with the section bar under it. It shows on
