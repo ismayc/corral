@@ -8,6 +8,8 @@
   const ARM_MS = FAST || 4000; // how long a Close button waits for its second click
   const FLASH_MS = FAST || 1600;
   const SAY_MS = FAST || 5000;
+  // A Home Screen page has no Back button, so a page opened from the phone's More menu links back itself.
+  if (new URLSearchParams(location.search).get('from') === 'm') $('back').hidden = false;
   const GROUPS = ['never', 'idle90', 'idle30', 'kept', 'active'];
   const BULK = ['never', 'idle90', 'idle30'];
   const NAV = { never: 'Never', idle90: 'Over 90 days', idle30: '31 to 90', kept: 'Kept', active: 'Active', trend: 'Over time', closed: 'Closed' };

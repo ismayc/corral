@@ -297,3 +297,12 @@ test('the menu says when there is nothing, and when the links could not be read,
   assert.deepEqual(p.text('#space-zeta .links h3'), ['Artifacts']);
   assert.deepEqual(p.text('#space-zeta .links a'), ['Rower day']);
 });
+
+test('a link back to the phone list shows only when the phone\'s More menu opened the page', async () => {
+  let p = await page();
+  assert.equal(p.$('#back').hidden, true);
+  unloadPage();
+  p = await page({}, { url: '/spaces?from=m' });
+  assert.equal(p.$('#back').hidden, false);
+  assert.equal(p.$('#back').getAttribute('href'), '/m');
+});

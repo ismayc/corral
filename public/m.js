@@ -2073,7 +2073,9 @@ function showClosed() {
 $('#toolsbtn').onclick = () => {
   const item = (label, fn) => h('button', { onclick: fn }, label);
   sheet('More', h('div', { class: 'menu' }, item('Search every conversation', showSearch), item('Usage totals by day', showTotals),
-    item('Clean up windows', showCleanup), item('Closed until a date', showClosed), item('Scheduled Claude jobs', showJobs)));
+    item('Clean up windows', showCleanup), item('Closed until a date', showClosed), item('Scheduled Claude jobs', showJobs),
+    // A link, not a button: the /spaces page (its pages, Artifacts, and files by space) has its own link back to /m.
+    h('a', { href: '/spaces?from=m' }, 'Spaces: pages, Artifacts, and files')));
 };
 $('#bell').onclick = () => { $('#notify').hidden = false; $('#notifybody').replaceChildren(h('p', {}, 'Checking…')); renderNotify(); };
 $('#notifyx').onclick = () => { $('#notify').hidden = true; };

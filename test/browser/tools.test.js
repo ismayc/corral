@@ -216,6 +216,8 @@ test('the phone\'s More menu opens Search and Usage totals in sheets, and a resu
   const p = await m.phone([], { routes: { 'GET /api/search': RESULTS, 'GET /api/totals': TOTALS, 'POST /api/search/resume': { id: 'w9', label: 'alpha' } } });
   p.$('#toolsbtn').click();
   assert.deepEqual([...p.$$('#genbody .menu button')].map((b) => b.textContent), ['Search every conversation', 'Usage totals by day', 'Clean up windows', 'Closed until a date', 'Scheduled Claude jobs']);
+  // The spaces page (pages, Artifacts, and files by space) is a link that brings its own way back.
+  assert.deepEqual([...p.$$('#genbody .menu a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Spaces: pages, Artifacts, and files', '/spaces?from=m']]);
   p.button('Usage totals by day').click();
   await m.settle();
   assert.equal(p.sheetTitle(), 'Usage totals');

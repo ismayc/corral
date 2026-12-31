@@ -24,6 +24,8 @@
   h2 { font:700 19px var(--brand); margin:0 0 4px; }
   .sub, .note { color:var(--muted); font-size:13px; margin:0; max-width:68ch; }
   #error { color:var(--blocked); margin-top:6px; }
+  /* Back to the phone list, shown only when the phone's More menu opened this page (?from=m). */
+  #back { display:inline-block; padding:10px 0; margin:-10px 0 4px; font-size:16px; color:var(--lavender); text-decoration:none; }
   a { color:inherit; }
   button { font:inherit; font-size:13px; color:var(--text); background:var(--raise); border:1px solid var(--rail);
            border-radius:6px; padding:3px 10px; cursor:pointer; }
@@ -106,6 +108,7 @@
 </head>
 <body>
 <main>
+  <a id="back" href="/m" hidden>&lsaquo; Corral</a>
   <h1>Spaces you have not used</h1>
   <p class="sub" id="asof">Loading…</p>
   <p class="sub" id="error" hidden></p>
