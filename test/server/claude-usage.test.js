@@ -132,3 +132,42 @@ test('the overview gives each Claude window its usage, and null before there is 
   assert.equal(c.srv.overview().find((w) => w.id === s.id).claude.usage.output, 2);
   assert.equal(c.srv.overview({ screens: false }).find((w) => w.id === s.id).claude.usage, null);
 });
+
+test('usageFor reads a long transcript a step at a time, keeping its place between calls', () => {
+  assert.equal(usage.STEP, 64 * 1024 * 1024);
+  const lines = ['a', 'b', 'c', 'd'].map((id) => JSON.stringify(reply(id, 'claude-opus-5-5', u(1, 0))));
+  const f = tmpFile(lines);
+  const step = lines[0].length + lines[1].length + 2; // the first two lines and their line ends
+  assert.equal(usage.usageFor(f, step).input, 2);
+  assert.equal(usage.usageFor(f, step).input, 4);
+  assert.equal(usage.usageFor(f, step).input, 4); // caught up: nothing more to read
+});
+
+test('usageFor skips a line longer than a step instead of reading it forever', () => {
+  const big = JSON.stringify(reply('big', 'claude-opus-5-5', u(100, 0), { pad: 'x'.repeat(1000) }));
+  const f = tmpFile([reply('a', 'claude-opus-5-5', u(1, 0)), big, reply('b', 'claude-opus-5-5', u(2, 0))]);
+  const step = 400; // longer than a reply line (279 bytes), shorter than the long one
+  const answers = [];
+  for (let i = 0; i < 8; i++) answers.push(usage.usageFor(f, step)?.input ?? null);
+  // The short lines count; the long one is passed over a step at a time and never counts.
+  assert.equal(answers.at(-1), 3);
+  assert.ok(answers.every((n) => n === null || n <= 3));
+});
+
+test('usageFor leaves a line still being written for the next call, even inside a skipped line', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-usage-'));
+  const f = path.join(dir, 't.jsonl');
+  const a = JSON.stringify(reply('a', 'claude-opus-5-5', u(1, 0)));
+  fs.writeFileSync(f, `${a}\n{"partial`);
+  assert.equal(usage.usageFor(f, 1000).input, 1); // the partial line waits
+  fs.appendFileSync(f, `${'y'.repeat(50)}"}\n${JSON.stringify(reply('b', 'claude-opus-5-5', u(2, 0)))}\n`);
+  assert.equal(usage.usageFor(f, 1000).input, 3);
+  // A long line cut by a step, whose end is still being written when the next read gets there.
+  const g = path.join(dir, 'g.jsonl');
+  fs.writeFileSync(g, `{"long":"${'z'.repeat(1000)}`);
+  assert.equal(usage.usageFor(g, 400), null); // a full step with no line end: skipped
+  assert.equal(usage.usageFor(g, 400), null); // the next full step of it
+  assert.equal(usage.usageFor(g, 400), null); // the rest, shorter than a step and still being written
+  fs.appendFileSync(g, `"}\n${JSON.stringify(reply('c', 'claude-opus-5-5', u(5, 0)))}\n`);
+  assert.equal(usage.usageFor(g, 400).input, 5); // the long line's end is dropped, and the next reply counts
+});
