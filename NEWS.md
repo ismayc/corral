@@ -15,6 +15,12 @@ in `package.json`.
   refuses the send if Claude has moved on or something is typed in the
   input box.
 
+- **A turn that ends with a background job running counts as your turn**
+  (December 31, 2026). Claude Code marks such a window "shell", not
+  "idle", and Corral did not know that word: the window had no tap
+  answers, summary, "your turn" notice, or state color until the job
+  ended. It now counts as idle.
+
 - **The phone says when new page code is waiting** (December 31, 2026).
   The phone page reloads itself only on the window list. While a window
   is open, a bar at its top now says "New version of Corral. Tap to

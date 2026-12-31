@@ -674,8 +674,12 @@ function claudeUnder(rootPid, children) {
   for (let i = 0; i < queue.length && i < 200; i++) {
     const d = readJsonFile(path.join(CLAUDE_DIR, 'sessions', `${queue[i]}.json`));
     if (d && UUID.test(d.sessionId || '') && typeof d.cwd === 'string') {
+      // Claude Code 2.1.358 writes "shell" when a turn ends while a background shell it started still runs (a
+      // status log on December 31, 2026: busy, then shell at the end of the turn, then busy at the next one).
+      // Claude takes a prompt then as when idle, but Corral did not know the word: that window got no tap
+      // answers, summary, "your turn" notice, or state color. So it counts as idle.
       return {
-        sessionId: d.sessionId, cwd: d.cwd, status: typeof d.status === 'string' ? d.status : null,
+        sessionId: d.sessionId, cwd: d.cwd, status: d.status === 'shell' ? 'idle' : typeof d.status === 'string' ? d.status : null,
         waitingFor: d.status === 'waiting' && typeof d.waitingFor === 'string' ? d.waitingFor : null,
         since: Number(d.statusUpdatedAt) || null, // when the status last changed, so "Working · 14m" can be shown
       };

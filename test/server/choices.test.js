@@ -88,6 +88,14 @@ test('the overview carries the choices while Claude is idle, and not while it wo
   assert.equal(c.srv.overview()[0].claude.choices, null);
 });
 
+test('a turn that ended with a background shell still running counts as idle, so its choices show', () => {
+  const { c, s, id } = idle();
+  c.claude(s, { sessionId: id, status: 'shell' });
+  const row = c.srv.overview()[0].claude;
+  assert.equal(row.status, 'idle');
+  assert.deepEqual(row.choices, parse(BLOCK));
+});
+
 test('chooseAnswers types the code into an idle Claude that still asks the same block', () => {
   const { c, s, id } = idle();
   const key = parse(BLOCK).key;
