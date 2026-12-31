@@ -5,6 +5,12 @@ in `package.json`.
 
 ## 0.15.0 (December 27, 2026)
 
+- **A space's Artifacts from its window menu** (December 30, 2026). The ⋯
+  menu of a space on the Mac page, and of a card on the phone, has **Pages,
+  Artifacts, and files**. It opens `/spaces?space=<id>` (in a new tab on
+  the Mac), which opens that space's group, scrolls to it, and opens its
+  menu. The menu now lists Artifacts first, before Tailnet pages.
+
 - **The spaces page on the phone** (December 30, 2026). The phone page's
   More menu has a link, "Spaces: pages, Artifacts, and files", to
   `/spaces`. Opened from there, the page shows "‹ Corral" at the top to go

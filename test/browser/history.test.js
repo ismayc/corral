@@ -111,3 +111,11 @@ test('the phone sheet says when there are none or the list fails, and a window w
   p.card('b').querySelector('.more').click();
   assert.ok(![...p.$('#gen').querySelectorAll('button')].some((b) => b.textContent === 'Past conversations'));
 });
+
+test('the phone menu links a window\'s space to its pages, Artifacts, and files, and a window with no space has no link', async () => {
+  const p = await m.phone([m.win('a', { space: 'sp 1' }), m.win('b')]);
+  p.card('a').querySelector('.more').click();
+  assert.deepEqual([...p.$$('#genbody .menu a')].map((a) => [a.textContent, a.getAttribute('href')]), [['Pages, Artifacts, and files', '/spaces?space=sp%201&from=m']]);
+  p.card('b').querySelector('.more').click();
+  assert.equal(p.$$('#genbody .menu a').length, 0);
+});

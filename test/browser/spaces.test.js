@@ -262,11 +262,11 @@ test('a space\'s name opens a menu of its Tailnet pages, Artifacts, and files, r
   assert.equal(panel.hidden, false);
   assert.equal(name.getAttribute('aria-expanded'), 'true');
   assert.deepEqual(p.api.called('GET', '/api/space-use/links').map((c) => c.query), [{ space: 'zeta' }]);
-  assert.deepEqual([...panel.querySelectorAll('h3')].map((h) => h.textContent), ['Tailnet pages', 'Artifacts', 'Files Claude made']);
+  assert.deepEqual([...panel.querySelectorAll('h3')].map((h) => h.textContent), ['Artifacts', 'Tailnet pages', 'Files Claude made']);
   const links = [...panel.querySelectorAll('a')];
-  assert.deepEqual(links.map((a) => a.textContent), ['c-office-mac-mini-m2 :8463/results?x=1', 'mac', 'Corral', 'Artifact AbC', 'Rower day']);
-  assert.deepEqual([links[0].target, links[0].rel, links[0].href], ['_blank', 'noopener', 'https://c-office-mac-mini-m2.tail1.ts.net:8463/results?x=1']);
-  assert.deepEqual([...panel.querySelectorAll('.when')].map((w) => w.textContent).slice(0, 3), ['Dec 29, 2026', 'Dec 30, 2026', 'Dec 30, 2026']); // no date when none is known
+  assert.deepEqual(links.map((a) => a.textContent), ['Artifact AbC', 'Rower day', 'c-office-mac-mini-m2 :8463/results?x=1', 'mac', 'Corral']);
+  assert.deepEqual([links[2].target, links[2].rel, links[2].href], ['_blank', 'noopener', 'https://c-office-mac-mini-m2.tail1.ts.net:8463/results?x=1']);
+  assert.deepEqual([...panel.querySelectorAll('.when')].map((w) => w.textContent).slice(2, 5), ['Dec 29, 2026', 'Dec 30, 2026', 'Dec 30, 2026']); // no date when none is known
   await p.click(p.btn(panel, 'Open on Mac'));
   assert.deepEqual(opened, [{ space: 'zeta', path: 'out/report.html', app: 'system' }]);
   assert.equal(p.$('#status').textContent, 'Opened out/report.html on the Mac.');
@@ -305,4 +305,20 @@ test('a link back to the phone list shows only when the phone\'s More menu opene
   p = await page({}, { url: '/spaces?from=m' });
   assert.equal(p.$('#back').hidden, false);
   assert.equal(p.$('#back').getAttribute('href'), '/m');
+});
+
+test('?space= goes to that space, opens its folded group and its menu once, and says when the space is gone', async () => {
+  let p = await page({ 'GET /api/space-use/links': LINKS }, { url: '/spaces?space=corral&from=m' });
+  assert.equal(p.$('#space-corral').closest('details').open, true); // Active is folded at first
+  assert.equal(p.window.scrolled, 'space-corral');
+  assert.equal(p.$('#space-corral .links').hidden, false);
+  assert.deepEqual(p.text('#space-corral .links h3'), ['Artifacts', 'Tailnet pages', 'Files Claude made']);
+  assert.equal(p.$('#back').hidden, false);
+  // A later reload of the list (after Keep, here) leaves the rows as they are drawn.
+  await p.click(p.btn(p.$('#space-zeta'), 'Keep'));
+  assert.equal(p.api.called('GET', '/api/space-use/links').length, 1);
+  unloadPage();
+  p = await page({}, { url: '/spaces?space=gone' });
+  assert.equal(p.$('#status').textContent, 'That space is no longer open.');
+  assert.equal(p.api.called('GET', '/api/space-use/links').length, 0);
 });

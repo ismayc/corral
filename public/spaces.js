@@ -128,7 +128,8 @@
     const u = new URL(href);
     return `${u.hostname.split('.')[0]} ${u.port ? `:${u.port}` : ''}${u.pathname === '/' ? '' : u.pathname}${u.search}`.replace(/ $/, '');
   };
-  const KINDS = [['tailnet', 'Tailnet pages'], ['artifact', 'Artifacts'], ['file', 'Files Claude made']];
+  // Artifacts first: they are what a window's menu link is for, and a space can have many Tailnet pages.
+  const KINDS = [['artifact', 'Artifacts'], ['tailnet', 'Tailnet pages'], ['file', 'Files Claude made']];
 
   // The menu under a space's name: the Tailnet pages, Artifacts, and files its conversations produced. It is
   // read when first opened, and kept for the next open.
@@ -334,6 +335,18 @@
     links.forEach((a, i) => (i === best ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
   }
 
+  // /spaces?space=<id>, from a window's menu on the Mac or phone page: once, on the first good load, go to that
+  // space's row and open its menu of Tailnet pages, Artifacts, and files.
+  let asked = new URLSearchParams(location.search).get('space');
+  function openAsked() {
+    if (!asked) return;
+    const r = data.rows.find((x) => x.id === asked);
+    asked = null;
+    if (!r) return say('That space is no longer open.');
+    show(r);
+    $(`space-${r.id}`).querySelector('button.name').click(); // draw() just made the row, so its menu is closed
+  }
+
   async function load() {
     try {
       const r = await fetch('/api/space-use');
@@ -341,6 +354,7 @@
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       $('error').hidden = true;
       draw(j);
+      openAsked();
     } catch (e) {
       $('error').hidden = false;
       $('error').textContent = `The spaces could not be read (${e.message}).`;

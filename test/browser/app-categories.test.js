@@ -194,7 +194,7 @@ test('the ⋯ menu files a space, marks its current category, and offers Undo', 
   const menu = p.$('.catmenu');
   assert.equal(menu.style.left, '0px');
   assert.equal(menu.style.top, '4px');
-  assert.deepEqual([...menu.querySelectorAll('button')].map((b) => b.textContent), ['✓ Work', 'Play', 'Uncategorized', 'TO-DO', 'Later', 'Open in Finder', 'Past conversations…', 'Rename space…', 'Close until a date…', 'Close space…']);
+  assert.deepEqual([...menu.querySelectorAll('button')].map((b) => b.textContent), ['✓ Work', 'Play', 'Uncategorized', 'TO-DO', 'Later', 'Open in Finder', 'Past conversations…', 'Pages, Artifacts, and files', 'Rename space…', 'Close until a date…', 'Close space…']);
   assert.equal(menu.querySelector('.mhead'), null);
   assert.equal(p.doc.activeElement, menu.querySelector('input'));
   [...menu.querySelectorAll('button')][1].click();
@@ -206,7 +206,7 @@ test('the ⋯ menu files a space, marks its current category, and offers Undo', 
   assert.deepEqual(p.secs(), ['▾ Work 1', '▸ Play 1', '▾ Uncategorized 2']);
   // Undo for a space that had no category takes it out again.
   p.row('c').querySelector('.more').click();
-  assert.deepEqual([...p.$$('.catmenu button')].map((b) => b.textContent), ['Work', 'Play', '✓ Uncategorized', 'TO-DO', 'Later', 'Open in Finder', 'Past conversations…', 'Rename space…', 'Close until a date…', 'Close space…']);
+  assert.deepEqual([...p.$$('.catmenu button')].map((b) => b.textContent), ['Work', 'Play', '✓ Uncategorized', 'TO-DO', 'Later', 'Open in Finder', 'Past conversations…', 'Pages, Artifacts, and files', 'Rename space…', 'Close until a date…', 'Close space…']);
   p.$$('.catmenu button')[0].click();
   assert.deepEqual(p.secs(), ['▾ Work 2', '▸ Play 1', '▾ Uncategorized 1']);
   p.$('#toast button').click();
@@ -302,4 +302,14 @@ test('drops of other things, or of spaces no longer listed, are ignored', async 
   fire(play, 'drop', { dataTransfer: dt({ 'text/x-corral-space': 'ghost' }) });
   assert.equal(p.toast(), null);
   assert.deepEqual(p.secs(), ['▾ Work 1', '▸ Play 1', '▾ Uncategorized 2']);
+});
+
+test('the ⋯ menu opens the space\'s pages, Artifacts, and files on the spaces page in a new tab', async () => {
+  const p = await page();
+  const opened = [];
+  p.window.open = (...a) => { opened.push(a); };
+  p.row('a').querySelector('.more').click();
+  p.$$('.catmenu button').find((b) => b.textContent === 'Pages, Artifacts, and files').click();
+  assert.deepEqual(opened, [['/spaces?space=a', '_blank', 'noopener']]);
+  assert.equal(p.$('.catmenu'), null);
 });

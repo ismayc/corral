@@ -447,11 +447,14 @@ shows every space as a dot by days since its last prompt. Each row has:
   out or you stop keeping it.
 
 Click a space's name for a menu of what its Claude conversations produced:
-the Tailnet pages and claude.ai Artifacts named in your prompts or Claude's
+the claude.ai Artifacts and Tailnet pages named in your prompts or Claude's
 replies (an Artifact by the title Claude published it under), and the files
 Claude wrote for review (HTML, PDF, Word, PowerPoint, Excel, images) that
 still exist in the folder, each with Open on Mac. Claude Code deletes
 transcripts after 30 days, so the page keeps what it finds and adds to it.
+For an open space, **Pages, Artifacts, and files** in its window menu (the ⋯
+menu on the Mac page or on a phone card) opens this page at that space with
+the menu open. On the phone, **More** also links here.
 
 Tick several, or use Select all, to close a group in one go. An "Over time"
 table keeps one row of counts a day, taken each hour while Corral runs.

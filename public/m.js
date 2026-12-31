@@ -476,6 +476,8 @@ function windowMenu(w) {
     claude ? item('Last reply', () => showLastReply(w)) : null,
     claude || w.queued ? item(w.queued ? `Queued prompts (${w.queued})` : 'Queue a prompt', () => queueSheet(w)) : null,
     w.cwd ? item('Past conversations', () => pastSheet(w)) : null,
+    // The space's Tailnet pages, Artifacts, and files, in its menu on the /spaces page (which links back here).
+    w.space ? h('a', { href: `/spaces?space=${encodeURIComponent(w.space)}&from=m` }, 'Pages, Artifacts, and files') : null,
     claude && w.claude.status !== 'waiting' ? item(`Next mode${w.claude.mode ? ` (now ${modeName(w.claude.mode)})` : ''}`, () => { closeSheet(); cardKey(w, 'mode'); }) : null,
     w.cwd ? item(isTodoWin(w) ? 'Remove from TO-DO' : 'Add to TO-DO', () => toggleMark(w, 'todo')) : null,
     w.cwd ? item(markOf(w) === 'later' ? 'Remove from Later' : 'Add to Later', () => toggleMark(w, 'later')) : null,

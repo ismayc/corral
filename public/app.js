@@ -740,6 +740,11 @@ function catMenu(list, anchor) {
     past.textContent = 'Past conversations…';
     past.onclick = (e) => { e.stopPropagation(); historyPanel(m, list[0]); };
     m.append(past);
+    // The space's Tailnet pages, Artifacts, and files, in its menu on the /spaces page, in a new tab.
+    const links = document.createElement('button');
+    links.textContent = 'Pages, Artifacts, and files';
+    links.onclick = () => { closeMenu(); window.open(`/spaces?space=${encodeURIComponent(list[0].id)}`, '_blank', 'noopener'); };
+    m.append(links);
     if (list[0].root) {
       const rn = document.createElement('button');
       rn.textContent = 'Rename space…';
