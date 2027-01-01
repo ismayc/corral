@@ -3,7 +3,7 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
-## Unreleased
+## 0.16.2 (January 1, 2027)
 
 - **More Questions blocks get tap buttons** (January 1, 2027). Corral read
   only numbered questions with lettered options under a bare heading, so 26
