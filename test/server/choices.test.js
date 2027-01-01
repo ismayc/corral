@@ -45,6 +45,35 @@ test('only the last Questions block counts, and long words are cut', () => {
   assert.ok(r.questions[0].text.endsWith('…'));
 });
 
+test('a note after the heading, lettered questions, and a list under a question are read too', () => {
+  // family-tree, January 1, 2027: a note in brackets after the heading.
+  const noted = parse('**Questions** (still open from round 47)\n\n1. May I remove them?\n   a. Yes (recommended)\n   b. No');
+  assert.deepEqual(noted.questions.map((q) => q.options.map((o) => o.key)), [['a', 'b']]);
+  assert.equal(parse('**Questions** line. Each question is numbered.\n1. Go?\na. Yes'), null, 'prose after the heading');
+  // critical-thinking, December 31, 2026: questions A, B with options 1, 2, answered "A1 B2".
+  const lettered = parse([
+    '**Questions**', '', 'A. Which changes do I make now?', '   1. Changes 2 to 5 (recommended)', '   2. None',
+    '', 'B. Add the C4 question?', '   1. Yes', '   2. No (recommended)', '', 'Answer with a code such as A1 B1.',
+  ].join('\n'));
+  assert.deepEqual(lettered.questions, [
+    { n: 'A', text: 'Which changes do I make now?', options: [
+      { key: '1', text: 'Changes 2 to 5', recommended: true }, { key: '2', text: 'None', recommended: false }] },
+    { n: 'B', text: 'Add the C4 question?', options: [
+      { key: '1', text: 'Yes', recommended: false }, { key: '2', text: 'No', recommended: true }] },
+  ]);
+  assert.equal(answerCode(lettered, { A: '1', B: '2' }), 'A1 B2');
+  assert.equal(parse('**Questions**\nA. Go?\n1. Yes\na. No'), null, 'an option of the other form');
+  // family-tree, December 31, 2026: an indented list under the question, before its options.
+  const listed = parse([
+    '**Questions**', '', '1. What tier do you want for these pairs?', '   - Jacob Rieth and **Rebecca** Hess',
+    '   * Barbara Petermann', '', '   a. Probable (recommended)', '   b. Lead',
+  ].join('\n'));
+  assert.equal(listed.questions[0].text, 'What tier do you want for these pairs?\n- Jacob Rieth and Rebecca Hess\n- Barbara Petermann');
+  assert.equal(listed.questions[0].options.length, 2);
+  assert.equal(parse('**Questions**\n1. Go?\n   a. Yes\n   - a note after the options\n   b. No'), null, 'a list after the options');
+  assert.equal(parse('**Questions**\n1. Go?\n- not indented\na. Yes'), null, 'a list that is not indented');
+});
+
 test('text that is not such a block offers nothing', () => {
   assert.equal(parse(null), null);
   assert.equal(parse('no block here'), null);

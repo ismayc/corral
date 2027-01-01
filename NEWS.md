@@ -3,6 +3,16 @@
 What changed in each version of Corral, newest first. The version is the one
 in `package.json`.
 
+## Unreleased
+
+- **More Questions blocks get tap buttons** (January 1, 2027). Corral read
+  only numbered questions with lettered options under a bare heading, so 26
+  of 77 recent blocks showed the long list and no buttons. It now also reads
+  a note in brackets after the heading, questions lettered A and B with
+  options numbered 1 and 2 (the code is then "A1 B2"), and a short indented
+  list under a question. The list shows under the question on its button
+  card.
+
 ## 0.16.1 (December 31, 2026)
 
 - **A very long conversation no longer crashes Corral** (December 31, 2026).
